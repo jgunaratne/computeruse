@@ -21,9 +21,8 @@ from dataclasses import dataclass
 from PIL import Image
 
 from computeruse.computer.actions import (
-    Action,
-    ActionResult,
     Click,
+    CursorPosition,
     Drag,
     HoldKey,
     KeyPress,
@@ -32,19 +31,20 @@ from computeruse.computer.actions import (
     MouseUp,
     Scroll,
     TypeText,
-    Wait,
 )
 from computeruse.computer.base import (
-    Computer,
     ComputerError,
     ComputerHealth,
     DisplayInfo,
     Frame,
 )
+from computeruse.computer.input import InputComputer, InputRefused
 from computeruse.computer.video import LiveVideo
 
 LONG_SIDE = 1568  # larger screenshots are scaled down by the models themselves
 LONG_PRESS_MS = 650
+SWIPE_MS = 400
+TAP_SLOP = 8  # a finger that moves less than this (pixels) stayed where it was
 VIDEO_BITRATE = 6_000_000
 
 KEYS = {
@@ -129,7 +129,7 @@ def key_command(chord: str) -> str:
     codes = []
     for part in mods:
         if part.lower() not in MODIFIERS:
-            raise ValueError(f"unknown modifier {part!r}")
+            raise InputRefused(f"unknown modifier {part!r}")
         codes.append(MODIFIERS[part.lower()])
     key = name.lower()
     if len(key) == 1 and "a" <= key <= "z":
@@ -141,7 +141,7 @@ def key_command(chord: str) -> str:
     elif key in KEYS:
         code = KEYS[key]
     else:
-        raise ValueError(f"unknown key {name!r}. Use Back, Home, Recents, Return, BackSpace, the arrows, letters or digits")
+        raise InputRefused(f"unknown key {name!r}. Use Back, Home, Recents, Return, BackSpace, the arrows, letters or digits")
     if not codes:
         return f"input keyevent {code}"
     return f"input keycombination {' '.join(map(str, [*codes, code]))}"
@@ -154,7 +154,7 @@ def type_commands(text: str) -> list[str]:
             commands.append(f"input keyevent {61 if part == chr(9) else 66}")
             continue
         if any(not " " <= c <= "~" for c in part):
-            raise ValueError("only plain English letters, digits and symbols can be typed on the phone")
+            raise InputRefused("only plain English letters, digits and symbols can be typed on the phone")
         # `input text` reads %s as a space, so a real "%s" has to be typed in two goes.
         for piece in re.split(r"(?<=%)(?=s)", part):
             for i in range(0, len(piece), 200):
@@ -193,7 +193,7 @@ class PhoneVideo(LiveVideo):
             await p.wait()
 
 
-class AndroidComputer(Computer):
+class AndroidComputer(InputComputer):
     name = "android"
     live_preview = True
 
@@ -299,64 +299,63 @@ class AndroidComputer(Computer):
         (x0, y0), (x1, y1) = self._to_phone(start), self._to_phone(end)
         return f"input swipe {x0} {y0} {x1} {y1} {ms}"
 
-    async def execute(self, action: Action) -> ActionResult:
-        if err := self.validate_coordinates(action):
-            return ActionResult.failure(err)
-        t0 = time.perf_counter()
-        try:
-            await self._perform(action)
-        except ValueError as e:
-            return ActionResult.failure(str(e))
-        return ActionResult(ok=True, duration_ms=(time.perf_counter() - t0) * 1000)
+    def _at(self, action: Click | MouseDown) -> tuple[int, int]:
+        """Where to act: the action's own position, or where the last touch was."""
+        point = action.coordinate or self._pointer
+        if point is None:
+            raise InputRefused(f"{action.action} needs a coordinate")
+        self._pointer = tuple(point)
+        return self._pointer
 
-    async def _perform(self, action: Action) -> None:
-        if isinstance(action, Click):
-            if action.text:
-                raise ValueError("a tap can't be combined with a key")
-            point = action.coordinate or self._pointer
-            if point is None:
-                raise ValueError(f"{action.action} needs a coordinate")
-            self._pointer = tuple(point)
-            if action.action == "right_click":
-                await self._shell(self._swipe(point, point, LONG_PRESS_MS))
-                return
-            if action.action == "middle_click":
-                raise ValueError("a phone has no middle click")
-            x, y = self._to_phone(point)
-            times = {"double_click": 2, "triple_click": 3}.get(action.action, 1)
+    async def on_click(self, action: Click) -> None:
+        if action.text:
+            raise InputRefused("a tap can't be combined with a key")
+        if action.action == "middle_click":
+            raise InputRefused("a phone has no middle click")
+        point = self._at(action)
+        if action.action == "right_click":
+            await self._shell(self._swipe(point, point, LONG_PRESS_MS))
+            return
+        x, y = self._to_phone(point)
+        tap = f"input tap {x} {y}"
+        if action.count > 1:
             # Starting `input` takes a while, so repeated taps overlap to land within the double-tap time.
-            taps = [f"sleep {i * 0.12:.2f}; input tap {x} {y}" for i in range(times)]
-            await self._shell(f"input tap {x} {y}" if times == 1 else "{ " + " ".join(f"({t}) &" for t in taps) + " wait; }")
-        elif isinstance(action, Drag):
-            await self._shell(self._swipe(action.start_coordinate, action.coordinate, 400))
-        elif isinstance(action, Scroll):
-            await self._scroll(action)
-        elif isinstance(action, TypeText):
-            await self._shell(*type_commands(action.text), timeout=30 + len(action.text) * 0.05)
-        elif isinstance(action, KeyPress):
-            await self._shell(*[key_command(action.text)] * action.repeat, timeout=30 + action.repeat)
-        elif isinstance(action, HoldKey):
-            raise ValueError("holding a key is not available on a phone")
-        elif isinstance(action, Wait):
-            await asyncio.sleep(action.duration)
-        elif isinstance(action, MouseDown):
-            point = action.coordinate or self._pointer
-            if point is None:
-                raise ValueError("left_mouse_down needs a coordinate")
-            self._pressed, self._pointer = (tuple(point), time.monotonic()), tuple(point)
-        elif isinstance(action, MouseMove):
-            self._pointer = tuple(action.coordinate)
-        elif isinstance(action, MouseUp):
-            # A finger is replayed once it is lifted: a tap, a long press or a swipe, as fast as it was made.
-            pressed, self._pressed = self._pressed, None
-            if pressed and action.coordinate:
-                start, at = pressed
-                end, held = tuple(action.coordinate), int((time.monotonic() - at) * 1000)
-                if max(abs(end[0] - start[0]), abs(end[1] - start[1])) < 8:
-                    end = start
-                await self._shell(self._swipe(start, end, min(3000, max(60, held))))
+            tap = "{ " + " ".join(f"(sleep {i * 0.12:.2f}; {tap}) &" for i in range(action.count)) + " wait; }"
+        await self._shell(tap)
 
-    async def _scroll(self, action: Scroll) -> None:
+    async def on_drag(self, action: Drag) -> None:
+        await self._shell(self._swipe(action.start_coordinate, action.coordinate, SWIPE_MS))
+
+    async def on_mouse_down(self, action: MouseDown) -> None:
+        self._pressed = (self._at(action), time.monotonic())
+
+    async def on_mouse_move(self, action: MouseMove) -> None:
+        self._pointer = tuple(action.coordinate)
+
+    async def on_mouse_up(self, action: MouseUp) -> None:
+        """A finger is replayed once it is lifted: a tap, a long press or a swipe, as fast as it was made."""
+        pressed, self._pressed = self._pressed, None
+        if pressed is None or action.coordinate is None:
+            return
+        start, at = pressed
+        end, held = tuple(action.coordinate), int((time.monotonic() - at) * 1000)
+        if max(abs(end[0] - start[0]), abs(end[1] - start[1])) < TAP_SLOP:
+            end = start
+        await self._shell(self._swipe(start, end, min(3000, max(60, held))))
+
+    async def on_type(self, action: TypeText) -> None:
+        await self._shell(*type_commands(action.text), timeout=30 + len(action.text) * 0.05)
+
+    async def on_key(self, action: KeyPress) -> None:
+        await self._shell(*[key_command(action.text)] * action.repeat, timeout=30 + action.repeat)
+
+    async def on_hold_key(self, action: HoldKey) -> None:
+        raise InputRefused("holding a key is not available on a phone")
+
+    async def on_cursor_position(self, action: CursorPosition) -> str:
+        return str(self._pointer) if self._pointer else "a phone has no pointer"
+
+    async def on_scroll(self, action: Scroll) -> None:
         w, h = self._display.size
         sideways = action.scroll_direction in ("left", "right")
         length, x, y = (w if sideways else h), *action.coordinate

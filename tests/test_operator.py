@@ -9,8 +9,8 @@ import pytest
 
 from computeruse.computer.actions import parse_action
 from computeruse.server.operator import OperatorControl
-from computeruse.server.orchestrator import describe_operator_action
 from computeruse.server.routes import InputPump
+from computeruse.server.runner import describe_operator_action
 
 
 def act(**payload: Any):

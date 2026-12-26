@@ -24,8 +24,8 @@ from PIL import Image
 
 from computeruse.computer.actions import (
     Action,
-    ActionResult,
     Click,
+    CursorPosition,
     Drag,
     KeyPress,
     MouseDown,
@@ -33,15 +33,16 @@ from computeruse.computer.actions import (
     MouseUp,
     Scroll,
     TypeText,
-    Wait,
 )
-from computeruse.computer.base import Computer, ComputerError, ComputerHealth, DisplayInfo, Frame
+from computeruse.computer.base import ComputerError, ComputerHealth, DisplayInfo, Frame
+from computeruse.computer.input import InputComputer, InputRefused
 from computeruse.computer.video import LiveVideo
 
 MAX_WIDTH = 1920  # wider screens are captured at this width; positions are relative, so nothing else changes
 SCROLL_LINES = 3  # lines per wheel click
 DOUBLE_CLICK_S = 0.4  # a second click this soon after the first, on the same spot, is a double-click
 START = b"\0\0\0\1"
+CLICKS = {"left_click": "click", "right_click": "right_click", "double_click": "double_click", "triple_click": "triple_click"}
 CLICK_SLOP = 4  # a press and release closer than this (pixels) is a click
 
 # xdotool / X11 names → the names in ghost-mac's key map.
@@ -121,7 +122,7 @@ def split_nals(data: bytes, size: int) -> list[bytes]:
     return nals
 
 
-class GhostMacComputer(Computer):
+class GhostMacComputer(InputComputer):
     name = "mac"
     live_preview = True
 
@@ -210,99 +211,34 @@ class GhostMacComputer(Computer):
 
     # -- input ---------------------------------------------------------------
 
-    async def _input(self, **body: Any) -> str | None:
-        """Post one input. Returns the agent's error message, or None when it worked."""
+    async def _input(self, **body: Any) -> None:
         try:
             r = await self._client.post("/input", json=body, timeout=30 + len(body.get("text") or "") * 0.03)
         except httpx.HTTPError as e:
             raise ComputerError(f"input failed: {type(e).__name__}: {e}") from e
         if r.status_code == 200:
-            return None
+            return
         message = _message(r)
         if message.startswith("Unknown action"):
-            return f"this Mac's ghost-mac agent is too old for {body['action'].replace('_', ' ')}; update it"
-        return message
+            message = f"this Mac's ghost-mac agent is too old for {body['action'].replace('_', ' ')}; update it"
+        raise InputRefused(message)
 
     def _norm(self, point: tuple[int, int]) -> tuple[float, float]:
         # Aim at the middle of the pixel: the agent maps 0...1000 onto the full width and height.
         w, h = self._display.size
         return (round((point[0] + 0.5) / w * 1000, 3), round((point[1] + 0.5) / h * 1000, 3))
 
-    async def execute(self, action: Action) -> ActionResult:
-        if err := self.validate_coordinates(action):
-            return ActionResult.failure(err)
-        t0 = time.perf_counter()
-        error = await self._perform(action)
-        ms = (time.perf_counter() - t0) * 1000
-        if error:
-            return ActionResult.failure(error, ms)
-        output = None
-        if action.action == "cursor_position":
-            output = str(self._pointer) if self._pointer else "unknown until the pointer has been moved"
-        return ActionResult(ok=True, output=output, duration_ms=ms)
+    async def on_unsupported(self, action: Action) -> str | None:
+        raise InputRefused(f"{action.action} is not supported on the Mac")
 
-    async def _perform(self, action: Action) -> str | None:
-        point = getattr(action, "coordinate", None) or self._pointer
-        if isinstance(action, Click):
-            return await self._click(action, point)
-        if isinstance(action, Drag):
-            return await self._drag(tuple(action.start_coordinate), tuple(action.coordinate))
-        if isinstance(action, MouseMove):
-            self._pointer = tuple(action.coordinate)
-            if self._pressed_at is not None:
-                return None  # part of a drag, which is sent as a whole on release
-            x, y = self._norm(self._pointer)
-            return await self._input(action="scroll", x=x, y=y, deltaX=0, deltaY=0)  # moves, scrolls by nothing
-        if isinstance(action, MouseDown):
-            if point is None:
-                return "left_mouse_down needs a coordinate"
-            self._pressed_at = self._pointer = tuple(point)
-            return None
-        if isinstance(action, MouseUp):
-            start, self._pressed_at = self._pressed_at, None
-            if start is None or action.coordinate is None:
-                return None  # nothing is held on the Mac; the server also sends this when control ends
-            end = tuple(action.coordinate)
-            if max(abs(end[0] - start[0]), abs(end[1] - start[1])) < CLICK_SLOP:
-                return await self._point("click", start)
-            return await self._drag(start, end)
-        if isinstance(action, TypeText):
-            return await self._type(action.text)
-        if isinstance(action, KeyPress):
-            keys = mac_keys(action.text)
-            for _ in range(action.repeat):
-                if err := await self._input(action="key", keys=keys):
-                    return err
-            return None
-        if isinstance(action, Scroll):
-            if action.text:
-                return "scrolling with a modifier key is not supported on the Mac"
-            lines = action.scroll_amount * SCROLL_LINES
-            sign = 1 if action.scroll_direction in ("up", "left") else -1
-            vertical = action.scroll_direction in ("up", "down")
-            self._pointer = tuple(action.coordinate)
-            x, y = self._norm(self._pointer)
-            return await self._input(action="scroll", x=x, y=y, deltaX=0 if vertical else sign * lines,
-                                     deltaY=sign * lines if vertical else 0)
-        if isinstance(action, Wait):
-            await asyncio.sleep(action.duration)
-            return None
-        if action.action in ("screenshot", "cursor_position"):
-            return None
-        return f"{action.action} is not supported on the Mac"
-
-    async def _click(self, action: Click, point: tuple[int, int] | None) -> str | None:
+    async def on_click(self, action: Click) -> None:
         if action.text:
-            return f"clicking while holding {action.text} is not supported on the Mac; use the right-click menu or a shortcut"
-        kinds = {"left_click": "click", "right_click": "right_click", "double_click": "double_click",
-                 "triple_click": "triple_click"}
-        if action.action not in kinds:
-            return f"{action.action} is not supported on the Mac"
-        if point is None:
-            return f"{action.action} needs a coordinate"
-        return await self._point(kinds[action.action], tuple(point))
+            raise InputRefused(f"clicking while holding {action.text} is not supported on the Mac; use the right-click menu or a shortcut")
+        if action.action not in CLICKS:
+            await self.on_unsupported(action)
+        await self._click(CLICKS[action.action], self._at(action))
 
-    async def _point(self, kind: str, point: tuple[int, int]) -> str | None:
+    async def _click(self, kind: str, point: tuple[int, int]) -> None:
         # macOS reads the click count from the event, so two separate clicks never open a file in Finder.
         # A person tapping twice on the phone arrives here as exactly that.
         last, self._last_click = self._last_click, None
@@ -310,27 +246,70 @@ class GhostMacComputer(Computer):
             kind = "double_click"
         self._pointer = point
         x, y = self._norm(point)
-        error = await self._input(action=kind, x=x, y=y)
-        if kind == "click" and error is None:
+        await self._input(action=kind, x=x, y=y)
+        if kind == "click":
             self._last_click = (point, time.monotonic())
-        return error
 
-    async def _drag(self, start: tuple[int, int], end: tuple[int, int]) -> str | None:
+    async def on_drag(self, action: Drag) -> None:
+        await self._drag(tuple(action.start_coordinate), tuple(action.coordinate))
+
+    async def _drag(self, start: tuple[int, int], end: tuple[int, int]) -> None:
         self._pointer = end
         (x, y), (to_x, to_y) = self._norm(start), self._norm(end)
-        return await self._input(action="drag", x=x, y=y, toX=to_x, toY=to_y)
+        await self._input(action="drag", x=x, y=y, toX=to_x, toY=to_y)
 
-    async def _type(self, text: str) -> str | None:
+    async def on_mouse_move(self, action: MouseMove) -> None:
+        self._pointer = tuple(action.coordinate)
+        if self._pressed_at is None:  # otherwise it is part of a drag, which is sent as a whole on release
+            await self._scroll(self._pointer, 0, 0)  # moves the pointer, scrolls by nothing
+
+    async def on_mouse_down(self, action: MouseDown) -> None:
+        self._pressed_at = self._pointer = self._at(action)
+
+    async def on_mouse_up(self, action: MouseUp) -> None:
+        start, self._pressed_at = self._pressed_at, None
+        if start is None or action.coordinate is None:
+            return  # nothing is held on the Mac; the server also sends this when control ends
+        end = tuple(action.coordinate)
+        if max(abs(end[0] - start[0]), abs(end[1] - start[1])) < CLICK_SLOP:
+            await self._click("click", start)
+        else:
+            await self._drag(start, end)
+
+    async def on_scroll(self, action: Scroll) -> None:
+        if action.text:
+            raise InputRefused("scrolling with a modifier key is not supported on the Mac")
+        lines = action.scroll_amount * SCROLL_LINES * (1 if action.scroll_direction in ("up", "left") else -1)
+        vertical = action.scroll_direction in ("up", "down")
+        self._pointer = tuple(action.coordinate)
+        await self._scroll(self._pointer, 0 if vertical else lines, lines if vertical else 0)
+
+    async def _scroll(self, point: tuple[int, int], dx: int, dy: int) -> None:
+        x, y = self._norm(point)
+        await self._input(action="scroll", x=x, y=y, deltaX=dx, deltaY=dy)
+
+    async def on_type(self, action: TypeText) -> None:
         # Newlines and tabs are key presses; the agent types everything else literally.
-        for part in re.split(r"(\r\n|\n|\t)", text):
-            if not part:
-                continue
-            body: dict[str, Any] = {"action": "type", "text": part}
+        for part in filter(None, re.split(r"(\r\n|\n|\t)", action.text)):
             if part in ("\r\n", "\n", "\t"):
-                body = {"action": "key", "keys": ["tab" if part == "\t" else "return"]}
-            if err := await self._input(**body):
-                return err
-        return None
+                await self._input(action="key", keys=["tab" if part == "\t" else "return"])
+            else:
+                await self._input(action="type", text=part)
+
+    async def on_key(self, action: KeyPress) -> None:
+        keys = mac_keys(action.text)
+        for _ in range(action.repeat):
+            await self._input(action="key", keys=keys)
+
+    async def on_cursor_position(self, action: CursorPosition) -> str:
+        return str(self._pointer) if self._pointer else "unknown until the pointer has been moved"
+
+    def _at(self, action: Click | MouseDown) -> tuple[int, int]:
+        """Where to act: the action's own position, or where the pointer already is."""
+        point = action.coordinate or self._pointer
+        if point is None:
+            raise InputRefused(f"{action.action} needs a coordinate")
+        return tuple(point)
 
 
 def _message(r: httpx.Response) -> str:

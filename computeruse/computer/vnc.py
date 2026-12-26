@@ -12,7 +12,6 @@ import asyncio
 import contextlib
 import logging
 import struct
-import time
 import zlib
 
 from cryptography.hazmat.decrepit.ciphers.algorithms import TripleDES
@@ -20,9 +19,8 @@ from cryptography.hazmat.primitives.ciphers import Cipher, modes
 from PIL import Image
 
 from computeruse.computer.actions import (
-    Action,
-    ActionResult,
     Click,
+    CursorPosition,
     Drag,
     HoldKey,
     KeyPress,
@@ -31,10 +29,10 @@ from computeruse.computer.actions import (
     MouseUp,
     Scroll,
     TypeText,
-    Wait,
 )
-from computeruse.computer.base import Computer, ComputerError, DisplayInfo, Frame, encode_jpeg
-from computeruse.computer.keys import KeyError_, keysym_for_char, parse_chord
+from computeruse.computer.base import ComputerError, DisplayInfo, Frame, encode_jpeg
+from computeruse.computer.input import InputComputer, InputRefused
+from computeruse.computer.keys import keysym_for_char, parse_chord
 
 log = logging.getLogger(__name__)
 
@@ -43,7 +41,8 @@ LEFT, MIDDLE, RIGHT = 1, 2, 4
 WHEEL = {"up": 8, "down": 16, "left": 32, "right": 64}
 SHIFT = 0xFFE1
 SHIFTED = set('ABCDEFGHIJKLMNOPQRSTUVWXYZ~!@#$%^&*()_+{}|:"<>?')
-KEY_DELAY = 0.012  # the emulated PS/2 keyboard has a 16-byte buffer and drops what does not fit
+KEY_DELAY = 0.012
+DRAG_STEPS = 12  # the emulated PS/2 keyboard has a 16-byte buffer and drops what does not fit
 UPDATE_INTERVAL = 1 / 30
 
 
@@ -234,7 +233,7 @@ class VncClient:
         return resized
 
 
-class VncComputer(Computer):
+class VncComputer(InputComputer):
     """A computer behind a VNC server. Subclasses say how to connect."""
 
     name = "vm"
@@ -310,26 +309,20 @@ class VncComputer(Computer):
             self._preview = (key, await asyncio.to_thread(encode_jpeg, client.image(), quality))
         return self._preview[1]
 
-    async def execute(self, action: Action) -> ActionResult:
-        if err := self.validate_coordinates(action):
-            return ActionResult.failure(err)
-        t0 = time.perf_counter()
-        try:
-            output = await self._perform(await self._client(), action)
-        except (KeyError_, ValueError) as e:
-            return ActionResult.failure(str(e))
-        return ActionResult(ok=True, output=output, duration_ms=(time.perf_counter() - t0) * 1000)
+    # -- input ---------------------------------------------------------------
 
-    async def _move(self, c: VncClient, point: tuple[int, int] | None, buttons: int | None = None) -> None:
+    async def _move(self, point: tuple[int, int] | None, buttons: int | None = None) -> None:
         if point is not None:
             self._pointer = (int(point[0]), int(point[1]))
+        c = await self._client()
         if buttons is not None:
             self._buttons = buttons
         (x, y), (w, h), (gw, gh) = self._pointer, self._display.size, c.size
         await c.pointer(min(gw - 1, round(x * gw / w)), min(gh - 1, round(y * gh / h)), self._buttons)
 
     @contextlib.asynccontextmanager
-    async def _held(self, c: VncClient, keysyms: list[int]):
+    async def _held(self, keysyms: list[int]):
+        c = await self._client()
         try:
             for k in keysyms:
                 await c.key(k, True)
@@ -340,64 +333,65 @@ class VncComputer(Computer):
                 await c.key(k, False)
                 await asyncio.sleep(KEY_DELAY)
 
-    async def _perform(self, c: VncClient, action: Action) -> str | None:
-        if isinstance(action, Click):
-            button = {"right_click": RIGHT, "middle_click": MIDDLE}.get(action.action, LEFT)
-            times = {"double_click": 2, "triple_click": 3}.get(action.action, 1)
-            async with self._held(c, parse_chord(action.text) if action.text else []):
-                await self._move(c, action.coordinate, 0)
-                await asyncio.sleep(0.03)
-                for _ in range(times):
-                    await self._move(c, None, button)
-                    await asyncio.sleep(0.04)
-                    await self._move(c, None, 0)
-                    await asyncio.sleep(0.04)
-        elif isinstance(action, Drag):
-            (x0, y0), (x1, y1) = action.start_coordinate, action.coordinate
-            await self._move(c, (x0, y0), 0)
+    async def on_click(self, action: Click) -> None:
+        button = {"right_click": RIGHT, "middle_click": MIDDLE}.get(action.action, LEFT)
+        async with self._held(parse_chord(action.text) if action.text else []):
+            await self._move(action.coordinate, 0)
             await asyncio.sleep(0.03)
-            await self._move(c, None, LEFT)
-            for i in range(1, 13):
-                await asyncio.sleep(0.02)
-                await self._move(c, (round(x0 + (x1 - x0) * i / 12), round(y0 + (y1 - y0) * i / 12)))
-            await asyncio.sleep(0.04)
-            await self._move(c, None, 0)
-        elif isinstance(action, MouseMove):
-            await self._move(c, action.coordinate)
-        elif isinstance(action, MouseDown):
-            await self._move(c, action.coordinate)
-            await self._move(c, None, LEFT)
-        elif isinstance(action, MouseUp):
-            await self._move(c, action.coordinate)
-            await self._move(c, None, 0)
-        elif isinstance(action, Scroll):
-            async with self._held(c, parse_chord(action.text) if action.text else []):
-                await self._move(c, action.coordinate, 0)
-                for _ in range(action.scroll_amount):
-                    await self._move(c, None, WHEEL[action.scroll_direction])
-                    await self._move(c, None, 0)
-                    await asyncio.sleep(0.02)
-        elif isinstance(action, TypeText):
-            await self._type(c, action.text)
-        elif isinstance(action, KeyPress):
-            *held, key = parse_chord(action.text)
-            for _ in range(action.repeat):
-                async with self._held(c, [*held, key]):
-                    await asyncio.sleep(0.02)
-        elif isinstance(action, HoldKey):
-            async with self._held(c, parse_chord(action.text)):
-                await asyncio.sleep(action.duration)
-        elif isinstance(action, Wait):
-            await asyncio.sleep(action.duration)
-        elif action.action == "cursor_position":
-            return str(self._pointer)
-        return None
+            for _ in range(action.count):
+                await self._move(None, button)
+                await asyncio.sleep(0.04)
+                await self._move(None, 0)
+                await asyncio.sleep(0.04)
 
-    async def _type(self, c: VncClient, text: str) -> None:
-        text = text.replace("\r\n", "\n")
+    async def on_drag(self, action: Drag) -> None:
+        (x0, y0), (x1, y1) = action.start_coordinate, action.coordinate
+        await self._move((x0, y0), 0)
+        await asyncio.sleep(0.03)
+        await self._move(None, LEFT)
+        for i in range(1, DRAG_STEPS + 1):
+            await asyncio.sleep(0.02)
+            await self._move((round(x0 + (x1 - x0) * i / DRAG_STEPS), round(y0 + (y1 - y0) * i / DRAG_STEPS)))
+        await asyncio.sleep(0.04)
+        await self._move(None, 0)
+
+    async def on_mouse_move(self, action: MouseMove) -> None:
+        await self._move(action.coordinate)
+
+    async def on_mouse_down(self, action: MouseDown) -> None:
+        await self._move(action.coordinate)
+        await self._move(None, LEFT)
+
+    async def on_mouse_up(self, action: MouseUp) -> None:
+        await self._move(action.coordinate)
+        await self._move(None, 0)
+
+    async def on_scroll(self, action: Scroll) -> None:
+        async with self._held(parse_chord(action.text) if action.text else []):
+            await self._move(action.coordinate, 0)
+            for _ in range(action.scroll_amount):
+                await self._move(None, WHEEL[action.scroll_direction])
+                await self._move(None, 0)
+                await asyncio.sleep(0.02)
+
+    async def on_key(self, action: KeyPress) -> None:
+        chord = parse_chord(action.text)
+        for _ in range(action.repeat):
+            async with self._held(chord):
+                await asyncio.sleep(0.02)
+
+    async def on_hold_key(self, action: HoldKey) -> None:
+        async with self._held(parse_chord(action.text)):
+            await asyncio.sleep(action.duration)
+
+    async def on_cursor_position(self, action: CursorPosition) -> str:
+        return str(self._pointer)
+
+    async def on_type(self, action: TypeText) -> None:
+        text = action.text.replace("\r\n", "\n")
         if bad := sorted({ch for ch in text if ch not in "\n\t" and not " " <= ch <= "~"}):
-            raise ValueError(f"a VM console only takes keys on a US keyboard, so {' '.join(bad)} can't be typed")
+            raise InputRefused(f"a VM console only takes keys on a US keyboard, so {' '.join(bad)} can't be typed")
         for ch in text:
-            async with self._held(c, [SHIFT] if ch in SHIFTED else []):
-                async with self._held(c, [keysym_for_char(ch)]):
+            async with self._held([SHIFT] if ch in SHIFTED else []):
+                async with self._held([keysym_for_char(ch)]):
                     pass

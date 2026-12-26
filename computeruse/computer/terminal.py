@@ -20,12 +20,14 @@ import struct
 import termios
 import time
 from functools import lru_cache
+from typing import Any
 
 import pyte
 from PIL import Image, ImageDraw, ImageFont
 
-from computeruse.computer.actions import Action, ActionResult, KeyPress, Scroll, TypeText, Wait
-from computeruse.computer.base import Computer, ComputerError, DisplayInfo, Frame, encode_jpeg
+from computeruse.computer.actions import Action, KeyPress, Screenshot, Scroll, TypeText, Wait
+from computeruse.computer.base import ComputerError, DisplayInfo, Frame, encode_jpeg
+from computeruse.computer.input import InputComputer, InputRefused
 
 COLS, ROWS = 120, 34
 CELL_W, CELL_H = 10, 20
@@ -90,7 +92,29 @@ def _color(name: str, default: str) -> str:
     return COLORS.get(name) or (f"#{name}" if re.fullmatch(r"[0-9a-f]{6}", name) else default)
 
 
-class TerminalComputer(Computer):
+Cell = tuple[str, Any, Any]  # character, text colour, background
+Row = tuple[Cell, ...]
+BLANK_ROW: Row = ((" ", FOREGROUND, BACKGROUND),) * COLS
+
+
+def _cell(cell: pyte.screens.Char, *, inverted: bool) -> Cell:
+    fg, bg = _color(cell.fg, FOREGROUND), _color(cell.bg, BACKGROUND)
+    return (cell.data, bg, fg) if cell.reverse != inverted else (cell.data, fg, bg)
+
+
+def _draw_row(cells: Row) -> Image.Image:
+    strip = Image.new("RGB", (COLS * CELL_W, CELL_H), BACKGROUND)
+    draw, font = ImageDraw.Draw(strip), _font()
+    for x, (char, fg, bg) in enumerate(cells):
+        left = x * CELL_W
+        if bg != BACKGROUND:
+            draw.rectangle((left, 0, left + CELL_W - 1, CELL_H - 1), fill=bg)
+        if char.strip():
+            draw.text((left, 0), char, fill=fg, font=font)
+    return strip
+
+
+class TerminalComputer(InputComputer):
     name = "terminal"
     live_preview = True
 
@@ -105,6 +129,7 @@ class TerminalComputer(Computer):
         self._fd: int | None = None
         self._last_output = 0.0
         self._preview: tuple[tuple, bytes] | None = None
+        self._rows: dict[Row, Image.Image] = {}
 
     @property
     def display(self) -> DisplayInfo:
@@ -207,25 +232,25 @@ class TerminalComputer(Computer):
         cursor = self._screen.cursor
         key = (self._last_output, cursor.x, cursor.y, self._screen.history.position)
         if self._preview is None or self._preview[0] != key:
-            self._preview = (key, encode_jpeg(self._draw(), max(quality, 80)))  # text needs the quality
+            # Drawn here, because pyte changes the screen in place; compressed in a thread. Text needs the quality.
+            self._preview = (key, await asyncio.to_thread(encode_jpeg, self._draw(), max(quality, 80)))
         return self._preview[1]
 
     def _draw(self) -> Image.Image:
+        """The screen, put together from rows drawn before: output mostly moves rows, and drawing text is slow."""
         img = Image.new("RGB", self.display.size, BACKGROUND)
-        draw, font = ImageDraw.Draw(img), _font()
         cursor = self._screen.cursor
+        drawn: dict[Row, Image.Image] = {}
         for y in range(ROWS):
             row = self._screen.buffer[y]
-            for x in range(COLS):
-                cell = row[x]
-                fg, bg = _color(cell.fg, FOREGROUND), _color(cell.bg, BACKGROUND)
-                if cell.reverse != (x == cursor.x and y == cursor.y and not cursor.hidden):
-                    fg, bg = bg, fg
-                left, top = x * CELL_W, y * CELL_H
-                if bg != BACKGROUND:
-                    draw.rectangle((left, top, left + CELL_W - 1, top + CELL_H - 1), fill=bg)
-                if cell.data.strip():
-                    draw.text((left, top), cell.data, fill=fg, font=font)
+            cursor_x = cursor.x if y == cursor.y and not cursor.hidden else None
+            cells = tuple(_cell(row[x], inverted=x == cursor_x) for x in range(COLS))
+            if cells == BLANK_ROW:
+                continue
+            strip = drawn.get(cells) or self._rows.get(cells) or _draw_row(cells)
+            drawn[cells] = strip
+            img.paste(strip, (0, y * CELL_H))
+        self._rows = drawn  # what is on screen now is what the next picture is most likely made of
         return img
 
     # -- input ---------------------------------------------------------------
@@ -242,23 +267,35 @@ class TerminalComputer(Computer):
             except BlockingIOError:
                 time.sleep(0.005)
 
-    async def execute(self, action: Action) -> ActionResult:
-        t0 = time.perf_counter()
-        try:
-            if isinstance(action, TypeText):
-                # Only printable text: a control character could press keys the approval rules never saw.
-                self._send(_CONTROL.sub("", action.text.replace("\r\n", "\n")).replace("\n", "\r"))
-            elif isinstance(action, KeyPress):
-                self._send(key_bytes(action.text, APPLICATION_CURSOR in self._screen.mode) * action.repeat)
-            elif isinstance(action, Scroll) and action.scroll_direction in ("up", "down"):
-                page = self._screen.prev_page if action.scroll_direction == "up" else self._screen.next_page
-                page()
-            elif isinstance(action, Wait):
-                await asyncio.sleep(action.duration)
-            elif action.action != "screenshot":
-                return ActionResult.failure("this is a terminal: it has no pointer. Use type, key, scroll and wait")
-        except ValueError as e:
-            return ActionResult.failure(str(e))
+    def validate_coordinates(self, action: Action) -> str | None:
+        return None  # there is no pointer, which says more than "outside the display"
+
+    async def _result(self) -> str:
         await self._quiet()
-        return ActionResult(ok=True, output=f"The terminal now shows:\n{self.text()}",
-                            duration_ms=(time.perf_counter() - t0) * 1000)
+        return f"The terminal now shows:\n{self.text()}"
+
+    async def on_unsupported(self, action: Action) -> str:
+        raise InputRefused("this is a terminal: it has no pointer. Use type, key, scroll and wait")
+
+    async def on_screenshot(self, action: Screenshot) -> str:
+        return await self._result()
+
+    async def on_wait(self, action: Wait) -> str:
+        await asyncio.sleep(action.duration)
+        return await self._result()
+
+    async def on_type(self, action: TypeText) -> str:
+        # Only printable text: a control character could press keys the approval rules never saw.
+        self._send(_CONTROL.sub("", action.text.replace("\r\n", "\n")).replace("\n", "\r"))
+        return await self._result()
+
+    async def on_key(self, action: KeyPress) -> str:
+        self._send(key_bytes(action.text, APPLICATION_CURSOR in self._screen.mode) * action.repeat)
+        return await self._result()
+
+    async def on_scroll(self, action: Scroll) -> str:
+        turn = {"up": self._screen.prev_page, "down": self._screen.next_page}.get(action.scroll_direction)
+        if turn is None:
+            return await self.on_unsupported(action)
+        turn()
+        return await self._result()

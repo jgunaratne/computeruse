@@ -88,6 +88,10 @@ class Click(_Base):
     # xdotool-style modifier string held during the click, e.g. "shift" or "ctrl".
     text: str | None = None
 
+    @property
+    def count(self) -> int:
+        return {"double_click": 2, "triple_click": 3}.get(self.action, 1)
+
 
 class Drag(_Base):
     action: Literal["left_click_drag"] = "left_click_drag"

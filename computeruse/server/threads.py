@@ -21,7 +21,8 @@ from pydantic import BaseModel, Field
 from computeruse.telemetry.events import SessionRecord
 
 if TYPE_CHECKING:
-    from computeruse.server.orchestrator import Orchestrator, SessionRunner
+    from computeruse.server.orchestrator import Orchestrator
+    from computeruse.server.runner import SessionRunner
 
 MAX_NOTES = 60
 MAX_NOTE_CHARS = 300
