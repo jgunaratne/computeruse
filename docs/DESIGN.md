@@ -6,8 +6,8 @@
 
 | Theme id | Grammar | Where it is used |
 |---|---|---|
-| `proMedium` | `pro` (`pro=true`, `dark=true`) | Default console theme |
-| `pro` | `pro` (`pro=true`, `dark=true`) | High-contrast dark Pro Spectrum option |
+| `pro` | `pro` (`pro=true`, `dark=true`) | Default console theme: panels recede behind the computer's screen |
+| `proMedium` | `pro` (`pro=true`, `dark=true`) | Medium-gray Pro Spectrum option (the kit's own default) |
 | `proLight` | `pro` (`pro=true`, `dark=false`) | Light Pro Spectrum option |
 | `studio` | `studio` (`round_chips=true`, `dark=true`) | Modern rounded Studio dark option |
 | `studioLight` | `studio` (`round_chips=true`, `dark=false`) | Modern rounded Studio light option |

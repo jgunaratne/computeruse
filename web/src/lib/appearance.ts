@@ -37,8 +37,8 @@ export const CRAFT_THEME_GROUPS: { grammar: "Pro" | "Studio" | "Classic"; items:
   {
     grammar: "Pro",
     items: [
-      { id: "proMedium", label: "Pro (Medium Gray)", grammar: "Pro" },
       { id: "pro", label: "Pro (Dark)", grammar: "Pro" },
+      { id: "proMedium", label: "Pro (Medium Gray)", grammar: "Pro" },
       { id: "proLightGray", label: "Pro (Light Gray)", grammar: "Pro" },
       { id: "proLight", label: "Pro (Light)", grammar: "Pro" },
     ],
@@ -75,7 +75,10 @@ export const CRAFT_FONT_SIZES: { id: CraftFontSize; short: string; label: string
 const THEME_IDS = new Set<string>(CRAFT_THEMES.map((t) => t.id));
 const FONT_IDS = new Set<string>(CRAFT_FONT_SIZES.map((f) => f.id));
 
-const STORAGE_THEME = "cu:craft:theme";
+const DEFAULT_THEME: CraftThemeId = "pro";
+const STORAGE_THEME = "cu:theme";
+/** Written on every visit by earlier versions, so the old default in it says nothing about what was chosen. */
+const LEGACY_THEME = "cu:craft:theme";
 const STORAGE_FONT = "cu:craft:font";
 const APPEARANCE_EVENT = "cu:craft-appearance";
 
@@ -119,7 +122,9 @@ export function resolveTheme(): CraftThemeId {
   if (sessionQueryTheme) return sessionQueryTheme;
   const saved = readStorage(STORAGE_THEME);
   if (saved && THEME_IDS.has(saved)) return saved as CraftThemeId;
-  return "proMedium";
+  const legacy = readStorage(LEGACY_THEME);
+  if (legacy && legacy !== "proMedium" && THEME_IDS.has(legacy)) return legacy as CraftThemeId;
+  return DEFAULT_THEME;
 }
 
 export function resolveFontSize(): CraftFontSize {
@@ -203,8 +208,8 @@ export function initCraftAppearance() {
   const syncFromLocation = () => {
     const theme = resolveTheme();
     const font = resolveFontSize();
-    applyCraftTheme(theme, sessionQueryTheme === null);
-    applyCraftFontSize(font, sessionQueryFont === null);
+    applyCraftTheme(theme, false); // only a choice in Settings is saved
+    applyCraftFontSize(font, false);
   };
 
   syncFromLocation();
