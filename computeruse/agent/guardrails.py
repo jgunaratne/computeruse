@@ -9,6 +9,7 @@ so they are trivially unit-testable and every decision is logged as telemetry.
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Protocol
@@ -159,8 +160,9 @@ class SensitiveText:
 
     name = "sensitive_text"
 
-    def __init__(self, max_length: int = 4000) -> None:
+    def __init__(self, max_length: int = 4000, commands: bool = True) -> None:
         self.max_length = max_length
+        self.commands = commands  # off for terminals, where TerminalCommands judges the whole line
 
     def check(self, action: Action, ctx: GuardrailContext) -> GuardrailResult:
         if not isinstance(action, TypeText):
@@ -168,12 +170,61 @@ class SensitiveText:
         if len(action.text) > self.max_length:
             return GuardrailResult(Decision.BLOCK, self.name,
                                    f"type action of {len(action.text)} chars exceeds limit {self.max_length}")
-        for pattern, why in _DESTRUCTIVE_PATTERNS:
+        for pattern, why in _DESTRUCTIVE_PATTERNS if self.commands else []:
             if pattern.search(action.text):
                 return GuardrailResult(Decision.REQUIRE_APPROVAL, self.name, f"typed text contains a {why}")
         for pattern, why in _SECRET_PATTERNS:
             if pattern.search(action.text):
                 return GuardrailResult(Decision.REQUIRE_APPROVAL, self.name, f"typed text {why}")
+        return GuardrailResult.allow()
+
+
+_RISKY_COMMANDS = [(re.compile(p, re.I), why) for p, why in (
+    (r"\brm\s+(?:\S+\s+)*-\w*[rf]|\brm\s+.*--(?:recursive|force)|\bfind\b.*\s-delete\b", "deletes files without asking"),
+    (r"\b(?:mkfs\S*|wipefs|fdisk|sfdisk|sgdisk|parted|shred|dd)\b|>\s*/dev/(?:sd|nvme|vd|disk)", "writes to a disk directly"),
+    (r"\b(?:shutdown|reboot|poweroff|halt)\b|\binit\s+[06]\b", "restarts or turns off the machine"),
+    (r"\bsystemctl\s+(?:\S+\s+)*(?:stop|disable|mask|restart|kill|isolate)\b", "stops or restarts a service"),
+    (r"\b(?:qm|pct)\s+(?!list|status|config|help|pending|listsnapshot|agent\s+\d+\s+ping)\w", "changes a virtual machine or container"),
+    (r"\bpvesh\s+(?:delete|set|create)\b|\bpvecm\s+(?!status|nodes|help)\w|\bpveum\s+\w+\s+(?!list)", "changes the Proxmox cluster"),
+    (r"\b(?:zpool|zfs)\s+(?!list|status|get|iostat|history|version)\w|\b(?:lv|vg|pv)(?:remove|reduce|create|extend|resize)\b",
+     "changes storage pools or volumes"),
+    (r"\b(?:apt|apt-get|dnf|yum|brew|pacman|snap)\s+(?:\S+\s+)*(?:remove|purge|autoremove|uninstall|erase|-R\w*)\b", "removes software"),
+    (r"\b(?:sudo|su|doas)\b", "runs with administrator rights"),
+    (r"\|\s*(?:\S*/)?(?:ba|z|da|k)?sh\b", "runs a downloaded or generated script"),
+    (r"\b(?:chmod|chown|chgrp)\s+(?:\S+\s+)*-\w*R", "changes permissions on many files"),
+    (r"\b(?:iptables|nft|ufw|pfctl)\b", "changes the firewall"),
+    (r"\bgit\s+push\b.*(?:--force|\s-f\b)", "force-pushes"), (r"\b(?:drop\s+(?:table|database)|truncate\s+table)\b", "deletes data"),
+)]
+_RUN_KEYS = {"return", "enter", "kp_enter", "ctrl+j", "ctrl+m", "ctrl+o"}
+
+
+class TerminalCommands:
+    """Approval at the moment a shell command would run, judged on the line that is actually on screen.
+
+    Looking at the screen rather than at what was typed also covers history recall, completion and
+    commands typed in pieces. It is a safety net against mistakes, not a sandbox.
+    """
+
+    name = "terminal_command"
+
+    def __init__(self, current_line: Callable[[], str], ask_always: bool = False) -> None:
+        self.current_line = current_line
+        self.ask_always = ask_always
+
+    def check(self, action: Action, ctx: GuardrailContext) -> GuardrailResult:
+        if isinstance(action, KeyPress) and _normalise_chord(action.text) in _RUN_KEYS:
+            commands = [self.current_line()]
+        elif isinstance(action, TypeText) and "\n" in action.text:
+            *typed, _ = action.text.split("\n")
+            commands = [self.current_line() + typed[0], *typed[1:]]
+        else:
+            return GuardrailResult.allow()
+        shown = "; ".join(c.strip() for c in commands if c.strip())
+        for pattern, why in _RISKY_COMMANDS:
+            if any(pattern.search(c) for c in commands):
+                return GuardrailResult(Decision.REQUIRE_APPROVAL, self.name, f"this {why}: {shown}")
+        if self.ask_always and shown:
+            return GuardrailResult(Decision.REQUIRE_APPROVAL, self.name, f"every command here needs approval: {shown}")
         return GuardrailResult.allow()
 
 
@@ -236,12 +287,14 @@ class GuardrailPolicy:
     @classmethod
     def default(cls, *, blocked_keys: list[str], desktop_blocked_keys: list[str],
                 allowed_domains: list[str], blocked_domains: list[str], max_type_length: int,
-                operation_permissions: dict[str, str] | None = None) -> GuardrailPolicy:
+                operation_permissions: dict[str, str] | None = None,
+                terminal: TerminalCommands | None = None) -> GuardrailPolicy:
         rules: list[Guardrail] = [
             BlockedKeys(blocked_keys),
             BlockedKeys(desktop_blocked_keys, only_when_not_isolated=True),
             DomainPolicy(allowed_domains, blocked_domains),
-            SensitiveText(max_type_length),
+            SensitiveText(max_type_length, commands=terminal is None),
+            *([terminal] if terminal else []),
         ]
         if operation_permissions:
             rules.append(OperationPermissionRule(operation_permissions))

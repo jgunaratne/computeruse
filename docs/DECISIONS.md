@@ -41,3 +41,11 @@ Numbered, append-only. Context / Decision / Consequences. Read before re-decidin
 **Decision.** Keep `.flow-node` header and port-row pixel heights synchronized with `web/src/flow/graph.ts` across all `--craft-font-scale` settings while styling node cards, headers, ports, and selection outlines with `--craft-card`, `--craft-tab-strip`, `--craft-separator`, `--craft-accent`, and `[data-craft-bevel="true"]`.
 
 **Consequences.** Wires always terminate on exact port centres even under `large` UI font scaling (`1.333×`), while the surrounding toolbar, palette, and inspector scale with `--craft-font-scale`.
+
+## 6. Native iOS controls in the iPhone app
+
+**Context.** `ios/` is a SwiftUI client for the same API. The Craft DS kit is HTML and CSS, with dense desktop panels and 13 px controls that are too small to touch.
+
+**Decision.** Use system controls, type and colours in the app, and take only the default Craft accent (`#378ef0`) for the dark-mode tint. The Craft rules and probes keep covering `web/` only.
+
+**Consequences.** Dynamic Type, VoiceOver and dark mode come from iOS. The app does not follow the console's theme.

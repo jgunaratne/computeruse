@@ -23,6 +23,7 @@ from computeruse.server.flow_routes import router as flow_router
 from computeruse.server.orchestrator import Orchestrator
 from computeruse.server.routes import router
 from computeruse.server.schedule_routes import router as schedule_router
+from computeruse.server.thread_routes import router as thread_router
 
 log = logging.getLogger("computeruse.app")
 
@@ -60,12 +61,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=True,
         allow_methods=["*"], allow_headers=["*"],
     )
-    if settings.access_token:
-        # Added last, so it runs first: nothing (CORS included) answers a request that lacks the token.
-        app.add_middleware(AccessGate, token=settings.access_token)
+    # Added last, so it runs first: nothing (CORS included) answers a request that lacks the token.
+    app.add_middleware(AccessGate, token=settings.access_token)
     app.include_router(router)
     app.include_router(flow_router)
     app.include_router(schedule_router)
+    app.include_router(thread_router)
 
     @app.exception_handler(ValueError)
     async def _value_error(_: Request, exc: ValueError) -> JSONResponse:

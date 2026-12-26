@@ -3625,3 +3625,205 @@ body.flow-dragging .flow-node-head {
     opacity: 0;
   }
 }
+
+/* ---------- chats page ---------- */
+
+/* List, conversation, screen. The screen gets what is left, because watching it is the point. */
+.chats {
+  flex: none;
+  height: calc(100vh - var(--topbar-h));
+  display: grid;
+  grid-template: minmax(0, 1fr) / 232px minmax(320px, 420px) minmax(0, 1fr);
+}
+.chats-list {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 10px;
+  border-right: 1px solid var(--cu-line);
+  background: var(--cu-card);
+}
+.chats-rows {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.chats-rows .chat-recent-row {
+  padding: 2px;
+  border-bottom: 0;
+  border-radius: var(--craft-radius-sm);
+}
+.chats-rows .chat-recent-open {
+  color: inherit;
+}
+.chats-start {
+  grid-column: 2 / -1;
+  overflow-y: auto;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+.chats-start-box {
+  width: min(680px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.chats-start-box .chat-composer {
+  border: 1px solid var(--cu-line);
+  border-radius: var(--craft-radius);
+}
+.chats .chat-composer .select {
+  width: auto;
+  max-width: 190px;
+}
+.chats-talk {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--cu-line);
+}
+.chats-talk .approval {
+  border-top: 1px solid var(--cu-line);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.chats-ask {
+  overflow-wrap: anywhere;
+}
+.chats-back {
+  display: none;
+}
+.chats-title {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--craft-radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+.chats-title:focus {
+  outline: none;
+  border-color: var(--craft-accent);
+}
+.chats-memory {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 45%;
+  overflow-y: auto;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--cu-line);
+  background: var(--cu-card);
+}
+.chats-memory p {
+  margin: 0;
+}
+.chats-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.chats-note > span:first-child {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.chats-activity,
+.chats-turn {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.chats-work > summary,
+.chats .msg-thinking > summary {
+  cursor: pointer;
+  color: var(--cu-text-2);
+  font-size: var(--craft-fs-body);
+}
+.chats-work > .chats-activity {
+  margin: 8px 0;
+  padding-left: 10px;
+  border-left: 2px solid var(--cu-line);
+}
+.chats-thought {
+  margin-top: 4px;
+  padding-left: 10px;
+  border-left: 2px solid var(--cu-line);
+  color: var(--cu-text-2);
+}
+.chats-step {
+  display: flex;
+  gap: 8px;
+  color: var(--cu-text-2);
+  overflow-wrap: anywhere;
+}
+.chats-step.failed .craft-icon {
+  color: var(--cu-bad);
+}
+.chats-screen {
+  min-height: 0;
+  overflow-y: auto;
+  background: var(--craft-canvas);
+}
+.chats-screen .screen-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--cu-chrome);
+}
+/* Fit the whole screen in view: as wide as the column, and never taller than it. */
+.chats-screen .screen {
+  max-width: calc((100vh - var(--topbar-h) - 48px) * 16 / 10);
+  margin: 0 auto;
+}
+@container main (max-width: 1100px) {
+  .chats {
+    grid-template: minmax(0, 46%) minmax(0, 1fr) / 200px minmax(0, 1fr);
+  }
+  .chats-list {
+    grid-row: 1 / -1;
+  }
+  .chats-talk {
+    grid-area: 2 / 2;
+    border-top: 1px solid var(--cu-line);
+  }
+  .chats-screen {
+    grid-area: 1 / 2;
+  }
+  .chats-screen .screen {
+    max-width: calc((46vh - 48px) * 16 / 10);
+  }
+  .chats-start {
+    grid-row: 1 / -1;
+  }
+}
+@container main (max-width: 680px) {
+  .chats {
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+  }
+  .chats-list,
+  .chats-start,
+  .chats-screen,
+  .chats-talk {
+    grid-area: auto;
+    border-right: 0;
+  }
+  .chats:not(.is-open) {
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .chats.is-open .chats-list {
+    display: none;
+  }
+  .chats-screen {
+    order: -1;
+  }
+  .chats-back {
+    display: inline-flex;
+  }
+}

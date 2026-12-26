@@ -5,7 +5,9 @@ from __future__ import annotations
 import asyncio
 from collections import defaultdict
 
-from computeruse.telemetry.events import Event
+from computeruse.telemetry.events import Event, EventType
+
+MAX_WAITING_PREVIEWS = 3
 
 
 class EventBus:
@@ -26,6 +28,8 @@ class EventBus:
 
     def publish(self, event: Event) -> None:
         for q in list(self._subs.get(event.session_id, ())) + list(self._global):
+            if event.type == EventType.PREVIEW and q.qsize() >= MAX_WAITING_PREVIEWS:
+                continue  # a viewer on a slow link gets fewer frames, not old ones
             try:
                 q.put_nowait(event)
             except asyncio.QueueFull:

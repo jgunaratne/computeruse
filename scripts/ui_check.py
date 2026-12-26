@@ -207,7 +207,7 @@ async def checks(page: Page, base: str, out: Path, check) -> None:
     await asyncio.sleep(0.4)
     check(await page.js("!!document.querySelector('.chat-panel') && document.querySelector('.chat-input')?.value.length > 10"),
           "schedules: sample prompt chip opens Chat and prefills the composer")
-    await page.js("document.querySelector('.chat-head button[aria-label=\"Close chat\"]').click()")
+    await page.js("document.querySelector('.chat-head button[aria-label=\"Close assistant\"]').click()")
     await asyncio.sleep(0.2)
     await goto("/agents")
 
@@ -297,9 +297,35 @@ async def checks(page: Page, base: str, out: Path, check) -> None:
     check(bool(rows) and rows > 8, f"agents: the run log lists the messages ({rows})")
 
     # Narrow windows: nothing scrolls sideways.
+    # Chats: a scripted task on the simulated computer, its memory, and a second message in the same chat.
+    chat = get_json(f"{base}/api/threads", "POST", {"backend": "simulated", "model": "scripted"})["id"]
+    script = [{"text": "First I wait.", "actions": [{"action": "wait", "duration": 0.2}]},
+              {"text": "All done. <remember>Reports go in Documents</remember>", "done": True}]
+    for text in ("Tidy the desktop", "And once more"):
+        sid = get_json(f"{base}/api/threads/{chat}/messages", "POST", {"text": text, "script": script})["session_id"]
+        for _ in range(100):
+            if get_json(f"{base}/api/sessions/{sid}")["terminal"]:
+                break
+            await asyncio.sleep(0.1)
+    await goto(f"/chats/{chat}")
+    await asyncio.sleep(1)
+    check(await page.js("document.querySelectorAll('.chats-talk .msg.user').length") == 2, "chats: both messages are in the conversation")
+    check(await page.js("document.querySelector('.chats-list .chat-recent-title').textContent") == "Tidy the desktop",
+          "chats: named after the first message")
+    check(await page.js("!document.querySelector('.chats-talk').textContent.includes('<remember>')"), "chats: memory tags are not shown")
+    await page.js("document.querySelector('#btn-memory').click()")
+    await page.js("document.querySelector('.chats-work summary').click()")
+    await asyncio.sleep(0.6)
+    check(await page.js("document.querySelectorAll('.chats-note').length") == 1, "chats: the agent's note is in the memory once")
+    check(await page.js("!!document.querySelector('.chats-work .chats-step')"), "chats: earlier steps load when opened")
+    check(await page.js("!!document.querySelector('.chats-screen .screen img')"), "chats: the last screen is shown")
+    await shot("chats")
+
     await size(*NARROW)
     for path, name in (
         ("/", "sessions"),
+        ("/chats", "new chat"),
+        (f"/chats/{chat}", "chat"),
         ("/schedules", "schedules"),
         (f"/agents/{demo['id']}", "agents"),
         ("/metrics", "metrics"),

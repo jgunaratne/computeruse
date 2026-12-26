@@ -12,7 +12,9 @@ token**, as one of:
 * a ``token`` query parameter (scripts, WebSocket clients that cannot set headers).
 
 Requests from this machine itself (loopback) are always let through, so local tools and a browser on
-the same machine keep working unchanged. The token is ``COMPUTERUSE_ACCESS_TOKEN`` if set; otherwise
+the same machine keep working unchanged. A tunnel or reverse proxy on this machine also connects from
+loopback, but speaks for someone else: such a request (it carries a forwarding header, or asks for a
+host name that is not this machine's) needs the token too, and is refused when there is none. The token is ``COMPUTERUSE_ACCESS_TOKEN`` if set; otherwise
 `computeruse serve` generates one the first time it binds beyond loopback and keeps it in
 ``<data_dir>/access_token`` (mode 0600), so the cookie in your browser survives restarts.
 """
@@ -84,24 +86,36 @@ def access_url(host: str, port: int, token: str, path: str = "/") -> str:
     return f"http://{name}:{port}{path}?{urlencode({'token': token})}"
 
 
+FORWARDING_HEADERS = ("x-forwarded-for", "forwarded", "x-real-ip", "cf-connecting-ip", "x-forwarded-host")
+
+
+def is_forwarded(conn: HTTPConnection) -> bool:
+    """Whether a proxy or tunnel passed this request on for another machine."""
+    if any(h in conn.headers for h in FORWARDING_HEADERS):
+        return True
+    host = conn.headers.get("host", "")
+    name = host.rsplit(":", 1)[0] if not host.endswith("]") else host
+    return conn.client is not None and is_loopback(conn.client.host) and bool(name) and not is_loopback(name)
+
+
 class AccessGate:
     """ASGI middleware that applies the rules above to HTTP requests and WebSocket handshakes."""
 
-    def __init__(self, app: ASGIApp, token: str) -> None:
-        if not token:
-            raise ValueError("AccessGate needs a non-empty token")
+    def __init__(self, app: ASGIApp, token: str | None) -> None:
         self.app = app
-        self._token = token.encode()
+        self._token = (token or "").encode()
 
     def _matches(self, candidate: str | None) -> bool:
-        return bool(candidate) and hmac.compare_digest(candidate.encode(), self._token)
+        return bool(candidate and self._token) and hmac.compare_digest(candidate.encode(), self._token)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] not in ("http", "websocket"):
             await self.app(scope, receive, send)
             return
         conn = HTTPConnection(scope)
-        if conn.client is not None and is_loopback(conn.client.host):
+        forwarded = is_forwarded(conn)
+        # Without a token the server listens on loopback only (see `serve`), so only forwarded requests are foreign.
+        if not forwarded and (not self._token or (conn.client is not None and is_loopback(conn.client.host))):
             await self.app(scope, receive, send)
             return
         auth = conn.headers.get("authorization", "")
@@ -127,7 +141,9 @@ class AccessGate:
             await send({"type": "websocket.close", "code": 1008})
             return
         if conn.url.path.startswith("/api/"):
-            response = JSONResponse({"detail": "this server needs its access token: open the console with the "
+            response = JSONResponse({"detail": "this server is reached through a tunnel or proxy but has no access token. "
+                                     "Set COMPUTERUSE_ACCESS_TOKEN and restart it"}, status_code=401) if not self._token \
+                else JSONResponse({"detail": "this server needs its access token: open the console with the "
                                      "link it printed at startup, or send 'Authorization: Bearer <token>'"},
                                     status_code=401)
         else:

@@ -37,8 +37,8 @@ type WsMessage =
   | { type: "pong" }
   | { type: "input_result"; id: number | null; action?: string; ok: boolean; error?: string | null };
 
-/** Streams one session: history on connect, then live events + preview frames. Reconnects while active. */
-export function useSessionStream(sessionId: string): SessionStream {
+/** Streams one session (none for null): history on connect, then live events + preview frames. Reconnects while active. */
+export function useSessionStream(sessionId: string | null): SessionStream {
   const [state, setState] = useState<Omit<SessionStream, "sendInput">>({
     session: null,
     events: [],
@@ -58,6 +58,7 @@ export function useSessionStream(sessionId: string): SessionStream {
     let attempt = 0;
     let timer: number | undefined;
     setState({ session: null, events: [], preview: null, previewAt: 0, connected: false, ended: false, error: null, inputError: null });
+    if (!sessionId) return;
 
     const connect = () => {
       ws = new WebSocket(wsUrl(`/api/sessions/${sessionId}/ws`));

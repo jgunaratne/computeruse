@@ -128,7 +128,7 @@ export function SessionPage({ id }: { id: string }) {
   }
   const elapsedMs = session.duration_ms ?? (session.started_at ? now - session.started_at * 1000 : null);
   const display = session.display_width && session.display_height ? { width: session.display_width, height: session.display_height } : timeline.display;
-  const isolated = session.backend !== "desktop";
+  const isolated = !/^(desktop$|mac:|vm:|terminal:)/.test(session.backend);
   const profile = session.metadata.computer?.profile ?? null;
   const maxSteps = session.metadata.budget?.max_steps ?? (timeline.config?.max_steps as number | undefined) ?? null;
 

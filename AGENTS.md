@@ -19,4 +19,5 @@ This file is read by every agent tool (`GEMINI.md` and `CLAUDE.md` import it via
 - Keep `web/package.json` dependency-free beyond `react` and `react-dom` (one project stylesheet `web/src/styles.css` layered on `web/public/vendor/craft-ds/css/craft-ds.css`).
 - Project CSS animations touch only `transform` and `opacity`; gate project `:hover` rules behind `@media (hover: hover) and (pointer: fine)` and keep `@media (prefers-reduced-motion: reduce)` in step.
 - Keep `web/src/flow/graph.ts` node-card geometry constants (`NODE_W`, `NOTE_W`, `HEADER_H`, `PORT_TOP`, `PORT_ROW`) synchronized with `.flow-node*` in `web/src/styles.css` so SVG wires land cleanly on port dots.
+- The API has two hand-mirrored clients: when a response changes, update `web/src/types.ts` and `ios/ComputerUse/Core/Models.swift`.
 - Commit only when asked; never push without explicit instruction.

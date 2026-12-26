@@ -27,6 +27,8 @@ import type {
   ScheduleTrigger,
   Session,
   Suite,
+  Thread,
+  ThreadDetail,
   TimeseriesPoint,
 } from "./types";
 
@@ -87,6 +89,22 @@ export const api = {
       method: "POST",
       body: JSON.stringify(action),
     }),
+
+  threads: () => request<Thread[]>("/api/threads"),
+  thread: (id: string) => request<ThreadDetail>(`/api/threads/${id}`),
+  createThread: (backend: string, model: string) =>
+    request<Thread>("/api/threads", { method: "POST", body: JSON.stringify({ backend, model }) }),
+  updateThread: (id: string, body: { title?: string; backend?: string; model?: string }) =>
+    request<Thread>(`/api/threads/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+  deleteThread: (id: string) => request<void>(`/api/threads/${id}`, { method: "DELETE" }),
+  sendToThread: (id: string, text: string) =>
+    request<{ session_id: string; started: boolean; thread: ThreadDetail }>(`/api/threads/${id}/messages`, {
+      method: "POST",
+      body: JSON.stringify({ text }),
+    }),
+  addNote: (id: string, text: string) =>
+    request<Thread>(`/api/threads/${id}/memory`, { method: "POST", body: JSON.stringify({ text }) }),
+  deleteNote: (id: string, noteId: string) => request<Thread>(`/api/threads/${id}/memory/${noteId}`, { method: "DELETE" }),
 
   metrics: (params: { since_s?: number; backend?: string; include_evals?: boolean } = {}) =>
     request<MetricsSummary>(`/api/metrics/summary${qs(params)}`),

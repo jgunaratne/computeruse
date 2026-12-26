@@ -68,7 +68,21 @@ def test_websocket_handshakes_need_the_token(gated):
 
 
 def test_loopback_clients_and_loopback_servers_need_nothing(gated, settings):
-    with TestClient(create_app(gated), client=("127.0.0.1", 50000)) as c:
+    with TestClient(create_app(gated), client=("127.0.0.1", 50000), base_url="http://localhost") as c:
         assert c.get("/api/health").status_code == 200 and c.get("/agents").status_code == 200
     with TestClient(create_app(settings)) as c:  # no token configured (a loopback-only server): no gate
         assert c.get("/api/health").status_code == 200
+
+
+def test_a_tunnel_on_this_machine_is_not_local(gated, settings):
+    local = {"client": ("127.0.0.1", 50000)}
+    with TestClient(create_app(gated), base_url="http://127.0.0.1:8787", **local) as c:
+        assert c.get("/api/health").status_code == 200
+        for headers in ({"X-Forwarded-For": "203.0.113.9"}, {"CF-Connecting-IP": "203.0.113.9"}, {"Host": "cu.example.com"}):
+            assert c.get("/api/health", headers=headers).status_code == 401
+            assert c.get("/api/health", headers=headers | {"Authorization": f"Bearer {TOKEN}"}).status_code == 200
+    # No token configured: a forwarded request is refused rather than let in.
+    with TestClient(create_app(settings), base_url="http://localhost:8787", **local) as c:
+        assert c.get("/api/health").status_code == 200
+        r = c.get("/api/health", headers={"X-Forwarded-For": "203.0.113.9", "Authorization": "Bearer "})
+        assert r.status_code == 401 and "COMPUTERUSE_ACCESS_TOKEN" in r.json()["detail"]

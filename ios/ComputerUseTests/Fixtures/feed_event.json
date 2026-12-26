@@ -1,0 +1,56 @@
+{
+ "type": "event",
+ "event": {
+  "session_id": "27fc1135a9ec",
+  "seq": 0,
+  "ts": 1798233315.4493523,
+  "type": "turn.started",
+  "data": {}
+ },
+ "session": {
+  "id": "27fc1135a9ec",
+  "task": "Open the Notes app, type exactly 'hello world' into the note and save it with ctrl+s.",
+  "backend": "simulated",
+  "model": "scripted",
+  "status": "paused",
+  "outcome": null,
+  "outcome_reason": null,
+  "created_at": 1798233315.4477358,
+  "started_at": 1798233315.4494538,
+  "ended_at": null,
+  "steps": 0,
+  "turns": 0,
+  "duration_ms": null,
+  "usage": {
+   "input_tokens": 0,
+   "output_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "cache_creation_input_tokens": 0
+  },
+  "cost_usd": null,
+  "display_width": 1024,
+  "display_height": 768,
+  "live_view_url": null,
+  "tags": [
+   "demo",
+   "typing",
+   "shortcuts",
+   "single-app"
+  ],
+  "eval_run_id": null,
+  "eval_task_id": null,
+  "eval_passed": null,
+  "eval_detail": null,
+  "metadata": {
+   "demo_task": "simulated-basics/notes_type_save",
+   "budget": {
+    "max_steps": 30,
+    "max_turns": null,
+    "max_duration_s": 900.0,
+    "max_cost_usd": 3.0
+   }
+  },
+  "success": null,
+  "terminal": false
+ }
+}

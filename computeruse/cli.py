@@ -42,6 +42,102 @@ def cmd_serve(args: argparse.Namespace) -> int:
     return 0
 
 
+# -- pair ---------------------------------------------------------------------
+
+
+def _lan_address() -> str:
+    """The address other machines most likely reach this one at (no packet is sent)."""
+    import socket
+
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        try:
+            s.connect(("192.0.2.1", 9))
+            return s.getsockname()[0]
+        except OSError:
+            return "127.0.0.1"
+
+
+def cmd_pair(args: argparse.Namespace) -> int:
+    """Show the access link as a QR code for the iPhone app."""
+    from urllib.parse import urlencode
+
+    import httpx
+    import segno
+
+    from computeruse.server.access import access_url, is_loopback, load_or_create_token
+
+    s = _settings(args)
+    token = s.access_token or load_or_create_token(s.data_dir)
+    if args.url:
+        base = args.url.rstrip("/")
+        if "://" not in base:
+            print("error: --url needs a scheme, e.g. https://computeruse.example.com", file=sys.stderr)
+            return 2
+        link = f"{base}/?{urlencode({'token': token})}"
+    else:
+        host = args.address or (s.host if s.host not in ("", "0.0.0.0", "::") and not is_loopback(s.host)
+                                else _lan_address())
+        link = access_url(host, args.port or s.port, token)
+    segno.make(link, error="m").terminal(compact=True)
+    print(f"\nScan this in the Computer Use app (Add a server), or paste the link:\n  {link}")
+    print("Anyone with it can drive this server's computers. Delete <data dir>/access_token to revoke it.")
+    try:
+        ok = httpx.get(link.split("/?")[0] + "/api/health", timeout=3,
+                       headers={"Authorization": f"Bearer {token}"}).status_code == 200
+    except httpx.HTTPError:
+        ok = False
+    if not ok:
+        print("\nNothing answers there with this token yet. Start the server so other machines can reach it:\n"
+              "  computeruse serve --host 0.0.0.0", file=sys.stderr)
+    return 0
+
+
+# -- ask ----------------------------------------------------------------------
+
+
+def cmd_ask(args: argparse.Namespace) -> int:
+    """Give a task to the running server and follow it to the end. Made for other agents to call (see docs/REMOTE.md)."""
+    import time
+
+    import httpx
+
+    s = _settings(args)
+    base = (args.server or f"http://127.0.0.1:{s.port}").rstrip("/")
+    headers = {"Authorization": f"Bearer {s.access_token}"} if s.access_token else {}
+    with httpx.Client(base_url=base, headers=headers, timeout=60) as c:
+        def call(method: str, path: str, **kw):
+            r = c.request(method, path, **kw)
+            if r.status_code >= 400:
+                detail = r.json().get("detail") if "json" in r.headers.get("content-type", "") else r.text
+                raise RuntimeError(str(detail))
+            return r.json()
+
+        try:
+            thread_id = args.chat or call("POST", "/api/threads", json={"backend": args.on, "model": args.model})["id"]
+            sent = call("POST", f"/api/threads/{thread_id}/messages", json={"text": args.text})
+            sid, after, final = sent["session_id"], -1, None
+            print(f"chat {thread_id}, working on {sent['thread']['backend']} with {sent['thread']['model']}", flush=True)
+            while final is None:
+                for e in call("GET", f"/api/sessions/{sid}/events", params={"after": after}):
+                    after = e["seq"]
+                    d = e["data"]
+                    if e["type"] == "action.executed":
+                        failed = "" if d.get("ok") else f" (failed: {d.get('error')})"
+                        print(f"- {d.get('description')}{failed}", flush=True)
+                    elif e["type"] == "approval.requested":
+                        print(f"- waiting for a person to approve: {d.get('reason')}", flush=True)
+                    elif e["type"] == "session.ended":
+                        final = d
+                if final is None:
+                    time.sleep(1)
+        except (RuntimeError, httpx.HTTPError) as e:
+            print(f"error: {e}" if isinstance(e, RuntimeError) else f"error: no computeruse server at {base} ({type(e).__name__})",
+                  file=sys.stderr)
+            return 1
+    print(f"\n{final.get('final_text') or final.get('reason') or final.get('outcome')}")
+    return 0 if final.get("outcome") == "completed" else 1
+
+
 # -- run ----------------------------------------------------------------------
 
 
@@ -219,6 +315,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     rows.append(("Xvfb", bool(shutil.which("Xvfb")), shutil.which("Xvfb") or "missing — browser/x11 backends need it"))
     rows.append(("docker", bool(shutil.which("docker")), shutil.which("docker") or "missing — docker backend unavailable"))
     registry = BackendRegistry(s)
+    asyncio.run(registry.refresh())
     for b in registry.list():
         rows.append((f"backend:{b.id}", b.available, b.reason or ("ok" + ("" if b.isolated else " (NOT isolated: drives your real desktop)"))))
     prof = registry.browser_profile.status()
@@ -314,7 +411,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     rp = sub.add_parser("run", help="run a single task headlessly and stream the trace")
     rp.add_argument("--task", "-t")
-    rp.add_argument("--backend", "-b", help="browser|desktop|simulated|remote|docker|x11")
+    rp.add_argument("--backend", "-b", help="browser|desktop|simulated|remote|docker|x11, or a machine such as mac:mini")
     rp.add_argument("--model", "-m", help="claude model id, 'scripted', or 'replay:<session_id>'")
     rp.add_argument("--demo-task", help="<suite>/<task_id>: use a reference script (model=scripted)")
     rp.add_argument("--max-steps", type=int)
@@ -342,6 +439,20 @@ def build_parser() -> argparse.ArgumentParser:
     mp.add_argument("--no-evals", action="store_true")
     mp.add_argument("--json", action="store_true")
     mp.set_defaults(fn=cmd_readout)
+
+    qp = sub.add_parser("pair", help="show a QR code that connects the iPhone app to this server")
+    qp.add_argument("--address", help="host name or IP the phone should use (default: this machine's LAN address)")
+    qp.add_argument("--port", type=int)
+    qp.add_argument("--url", help="full public address when a TLS proxy or tunnel is in front")
+    qp.set_defaults(fn=cmd_pair)
+
+    ak = sub.add_parser("ask", help="give the running server a task and print what happens")
+    ak.add_argument("text", help="what to do")
+    ak.add_argument("--on", default="browser", help="the computer to use, e.g. mac:mini or terminal:pve1")
+    ak.add_argument("--model", "-m")
+    ak.add_argument("--chat", help="continue this chat instead of starting one")
+    ak.add_argument("--server", help="default: the server on this machine")
+    ak.set_defaults(fn=cmd_ask)
 
     dp = sub.add_parser("doctor", help="check the environment")
     dp.set_defaults(fn=cmd_doctor)

@@ -72,6 +72,11 @@ CREATE TABLE IF NOT EXISTS eval_runs (
     status TEXT NOT NULL,
     summary TEXT NOT NULL DEFAULT '{}'
 );
+CREATE TABLE IF NOT EXISTS threads (
+    id TEXT PRIMARY KEY,
+    updated_at REAL NOT NULL,
+    data TEXT NOT NULL
+);
 """
 
 
@@ -181,6 +186,27 @@ class Store:
                  SessionStatus.RUNNING.value, SessionStatus.PAUSED.value, SessionStatus.AWAITING_APPROVAL.value),
             )
             return cur.rowcount
+
+    # -- chats (server/threads.py) -------------------------------------------
+
+    def save_thread(self, thread_id: str, updated_at: float, data: str) -> None:
+        with self._lock:
+            self._conn.execute("INSERT OR REPLACE INTO threads (id, updated_at, data) VALUES (?,?,?)",
+                               (thread_id, updated_at, data))
+
+    def get_thread(self, thread_id: str) -> str | None:
+        with self._lock:
+            row = self._conn.execute("SELECT data FROM threads WHERE id=?", (thread_id,)).fetchone()
+        return row["data"] if row else None
+
+    def list_threads(self, limit: int = 200) -> list[str]:
+        with self._lock:
+            rows = self._conn.execute("SELECT data FROM threads ORDER BY updated_at DESC LIMIT ?", (limit,)).fetchall()
+        return [r["data"] for r in rows]
+
+    def delete_thread(self, thread_id: str) -> None:
+        with self._lock:
+            self._conn.execute("DELETE FROM threads WHERE id=?", (thread_id,))
 
     # -- events ------------------------------------------------------------
 

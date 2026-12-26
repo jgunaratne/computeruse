@@ -56,7 +56,7 @@ class Settings(BaseSettings):
     # "antigravity:" prefix). Unset → the first available Antigravity model whose label says "Flash".
     chat_model: str | None = None
     vertex_tool_mode: Literal["auto", "builtin", "toolset", "custom"] = "auto"
-    thinking_effort: Literal["low", "medium", "high"] | None = None  # None → provider default
+    thinking_effort: Literal["minimal", "low", "medium", "high", "xhigh"] | None = None  # None → provider default
     # Override/add USD-per-million (input, output) prices, e.g. {"claude-opus-5-5": [5, 25]}.
     pricing_overrides: dict[str, tuple[float, float]] = Field(default_factory=dict)
     # How the model picker learns what is callable: "probe" lists the provider catalogues *and* verifies each
@@ -92,9 +92,11 @@ class Settings(BaseSettings):
     remote_daemon_url: str | None = None
     remote_daemon_token: str | None = None
     remote_live_view_url: str | None = None
+    # Your own Macs, Proxmox VMs and SSH hosts (computer/machines.py). Holds tokens: keep it out of git.
+    machines_file: Path = Path("machines.toml")
     docker_image: str = "computeruse-sandbox:latest"
-    preview_fps: float = 4.0
-    control_preview_fps: float = 12.0  # live-view rate while an operator is driving the computer
+    preview_fps: float = 24.0  # upper limits: a computer that captures more slowly sends what it can
+    control_preview_fps: float = 30.0  # live-view rate while an operator is driving the computer
 
     # --- guardrails -----------------------------------------------------
     allowed_domains: list[str] = Field(default_factory=list)  # empty = any domain
@@ -104,6 +106,10 @@ class Settings(BaseSettings):
     )
     desktop_blocked_keys: list[str] = Field(
         default_factory=lambda: ["super+l", "ctrl+alt+l", "alt+F4", "super+q", "ctrl+q", "alt+F2"]
+    )
+    # Lock screen, log out, log out at once, force quit. Not the Linux list: super+l there is ⌘L here (address bar).
+    mac_blocked_keys: list[str] = Field(
+        default_factory=lambda: ["ctrl+super+q", "shift+super+q", "alt+shift+super+q", "alt+super+Escape"]
     )
     max_type_length: int = 4000
 

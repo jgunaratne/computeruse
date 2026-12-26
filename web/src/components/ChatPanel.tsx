@@ -232,9 +232,9 @@ export function ChatPanel({
   }, [recent.length]);
 
   return (
-    <aside className="chat-panel" aria-label="Chat">
+    <aside className="chat-panel" aria-label="Assistant">
       <div className="chat-head">
-        <strong>Chat</strong>
+        <strong>Assistant</strong>
         <span className="dim chat-sub" title={index?.reason ?? ""}>
           {index ? (index.available ? "Antigravity" : "unavailable") : "…"}
         </span>
@@ -255,7 +255,7 @@ export function ChatPanel({
           type="button"
           className="craft-icon-btn craft-icon-btn-sm btn sm ghost icon"
           onClick={onClose}
-          aria-label="Close chat"
+          aria-label="Close assistant"
           title="Close"
         >
           <span className="craft-icon craft-icon-sm" data-craft-icon="x" aria-hidden="true" />
@@ -291,7 +291,7 @@ export function ChatPanel({
         {indexError && <div className="chat-notice bad">Cannot reach the server: {indexError}</div>}
         {index && !index.available && (
           <div className="chat-notice">
-            <strong>Chat needs a running Antigravity.</strong>
+            <strong>The assistant needs a running Antigravity.</strong>
             <div className="dim">{index.reason}</div>
             <div className="dim">
               Start the server from an Antigravity terminal (or set <code>COMPUTERUSE_ANTIGRAVITY_ADDRESS</code> /{" "}
@@ -377,7 +377,7 @@ export function ChatPanel({
           ref={inputRef}
           className="textarea chat-input"
           rows={rows}
-          placeholder={index?.available ? "Message… (Enter to send, Shift+Enter for a new line)" : "Chat unavailable"}
+          placeholder={index?.available ? "Message… (Enter to send, Shift+Enter for a new line)" : "Assistant unavailable"}
           value={draft}
           disabled={!index?.available}
           onChange={(e) => setDraft(e.target.value)}

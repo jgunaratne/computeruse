@@ -1,0 +1,28 @@
+# Copy to machines.toml and fill in what you have. The file holds tokens, so it is ignored by git: chmod 600 it.
+# Check it with: uv run computeruse doctor
+
+# A Mac running GhostMacAgent (https://github.com/jgunaratne/ghost-mac).
+[mac.mini]
+name = "Mac mini"
+url = "http://mac-mini.local:7821"
+token = "contents of ~/.ghostmac-token on the Mac"
+
+# Proxmox: every running VM shows up by itself. One entry covers a whole cluster; add one per standalone host.
+[proxmox.home]
+url = "https://192.168.1.10:8006"
+token_id = "computeruse@pve!agent"
+token_secret = "00000000-0000-0000-0000-000000000000"
+ca_file = "/etc/computeruse/pve-root-ca.pem"   # a copy of /etc/pve/pve-root-ca.pem from the host
+
+# A shell on any machine, over SSH: a Proxmox host, a VM, or the Mac itself.
+[terminal.pve1]
+name = "Proxmox host pve1"
+ssh = "computeruse@192.168.1.10"
+approve = "all"   # ask before every command; "risky" (the default) asks only for ones that look dangerous
+
+# A machine running agentd (https://github.com/jgunaratne/agentd), anywhere on the internet. The token needs scope exec.
+[agentd.pi]
+name = "Raspberry Pi"
+url = "https://pi.example.com"
+token = "a token from: agentd token create --name computeruse --scope exec"
+# node = "other"   # go through this node to one of its peers

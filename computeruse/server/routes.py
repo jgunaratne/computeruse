@@ -70,8 +70,10 @@ def health() -> dict[str, Any]:
 
 
 @router.get("/backends")
-def backends(request: Request) -> list[dict[str, Any]]:
-    return [b.__dict__ for b in _orch(request).registry.list()]
+async def backends(request: Request) -> list[dict[str, Any]]:
+    registry = _orch(request).registry
+    await registry.refresh()
+    return [b.__dict__ for b in registry.list()]
 
 
 def _models_payload(catalog) -> dict[str, Any]:
@@ -461,6 +463,7 @@ async def eval_run(request: Request, req: EvalRunRequest) -> dict[str, Any]:
     except (FileNotFoundError, KeyError) as e:
         raise HTTPException(404, f"unknown suite {req.suite!r}") from e
     backend = req.backend or suite.backend
+    await orch.registry.refresh()
     try:
         info = orch.registry.info(backend)
     except KeyError as e:

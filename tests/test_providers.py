@@ -69,15 +69,15 @@ def test_adc_only_routes_claude_to_vertex_and_gemini_through_vertex(tmp_path):
     cat = catalog(tmp_path, has_adc=True)
     assert cat.project == "proj"
     assert cat.resolve("claude-opus-5-5") == ("vertex", "claude-opus-5-5")
-    assert cat.resolve("gemini-3.8-flash") == ("gemini", "gemini-3.8-flash")
+    assert cat.resolve("gemini-helium") == ("gemini", "gemini-helium")
     assert cat.status["anthropic"].available is False
     assert cat.status["gemini"].available and cat.status["gemini"].detail["route"] == "vertex"
     models = {m.id: m for m in cat.models()}
     # anthropic-only suggestions (opus-4-1, haiku) are not listed: claude-* resolves to vertex here
-    assert set(models) == {"claude-opus-5-5", "claude-sonnet-5", "claude-sonnet-4-5", "gemini-3.1-pro-preview",
-                           "gemini-3.8-flash"}
+    assert set(models) == {"claude-opus-5-5", "claude-sonnet-5", "claude-sonnet-4-5", "gemini-4-neon",
+                           "gemini-helium"}
     assert models["claude-opus-5-5"].tool == "toolset" and models["claude-sonnet-4-5"].tool == "builtin"
-    assert models["gemini-3.8-flash"].tool == "schema"
+    assert models["gemini-helium"].tool == "schema"
     assert all(m.available and not m.verified and m.source == "suggested" for m in models.values())
     assert cat.default_model() == "claude-sonnet-4-5"  # the configured default is available
 
@@ -104,8 +104,8 @@ def test_hard_provider_preference_disables_the_others(tmp_path):
     cat = catalog(tmp_path, has_adc=True, anthropic_api_key="sk-test", model_provider="gemini")
     ok, reason = cat.check("claude-sonnet-4-5")
     assert not ok and "disabled by COMPUTERUSE_MODEL_PROVIDER=gemini" in reason
-    assert available_ids(cat) == ["gemini-3.1-pro-preview", "gemini-3.8-flash"]
-    assert cat.default_model() == "gemini-3.1-pro-preview"  # configured default unavailable → first available
+    assert available_ids(cat) == ["gemini-4-neon", "gemini-helium"]
+    assert cat.default_model() == "gemini-4-neon"  # configured default unavailable → first available
 
     cat = catalog(tmp_path, has_adc=True, anthropic_api_key="sk-test", model_provider="none")
     assert not cat.any_available() and all("none" in st.reason for st in cat.status.values())

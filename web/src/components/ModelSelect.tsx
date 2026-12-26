@@ -199,7 +199,7 @@ export function ModelSelect({
       {selectValue === CUSTOM && (
         <input
           className="input mono"
-          placeholder="e.g. vertex:claude-sonnet-4-5@20250929, gemini-3.1-pro-preview or antigravity:<model-id>"
+          placeholder="e.g. vertex:claude-sonnet-4-5@20250929, gemini-4-neon or antigravity:<model-id>"
           value={custom || (known ? "" : value)}
           onChange={(e) => {
             setCustom(e.target.value);

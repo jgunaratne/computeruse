@@ -1,0 +1,122 @@
+{
+ "id": "31fb4a8b4ef8",
+ "title": "How full are the disks? Backups are on the NAS.",
+ "backend": "terminal:ssh",
+ "model": "gemini-4-neon",
+ "created_at": 1798269498.99094,
+ "updated_at": 1798269520.30526,
+ "memory": [
+  {
+   "id": "2e5f5246",
+   "text": "Backups are kept on the NAS",
+   "by": "agent",
+   "at": 1798269517.5391405
+  }
+ ],
+ "status": "completed",
+ "last_session_id": "ba880282429c",
+ "sessions": [
+  {
+   "id": "1bcf11e139e7",
+   "task": "How full are the disks? Backups are on the NAS.",
+   "backend": "terminal:ssh",
+   "model": "gemini-4-neon",
+   "status": "completed",
+   "outcome": "completed",
+   "outcome_reason": "model ended its turn",
+   "created_at": 1798269499.0121264,
+   "started_at": 1798269499.5548847,
+   "ended_at": 1798269517.5393634,
+   "steps": 5,
+   "turns": 6,
+   "duration_ms": 17984.0,
+   "usage": {
+    "input_tokens": 9000,
+    "output_tokens": 360,
+    "cache_read_input_tokens": 0,
+    "cache_creation_input_tokens": 0
+   },
+   "cost_usd": 0.0324,
+   "display_width": 1200,
+   "display_height": 680,
+   "live_view_url": null,
+   "tags": [
+    "chat"
+   ],
+   "eval_run_id": null,
+   "eval_task_id": null,
+   "eval_passed": null,
+   "eval_detail": null,
+   "metadata": {
+    "thread_id": "31fb4a8b4ef8",
+    "budget": {
+     "max_steps": 40,
+     "max_turns": null,
+     "max_duration_s": 900.0,
+     "max_cost_usd": 3.0
+    },
+    "final_text": "The root disk has plenty of space.\n\n- **/** is the only real disk\n- nothing needs cleaning up",
+    "model_client": {
+     "provider": "gemini",
+     "model": "gemini-4-neon",
+     "route": "api_key",
+     "project": null,
+     "location": null
+    }
+   },
+   "success": true,
+   "terminal": true
+  },
+  {
+   "id": "ba880282429c",
+   "task": "Delete the risky old logs",
+   "backend": "terminal:ssh",
+   "model": "gemini-4-neon",
+   "status": "completed",
+   "outcome": "completed",
+   "outcome_reason": "model ended its turn",
+   "created_at": 1798269520.3049417,
+   "started_at": 1798269520.8512502,
+   "ended_at": 1798269526.3592339,
+   "steps": 2,
+   "turns": 3,
+   "duration_ms": 5508.0,
+   "usage": {
+    "input_tokens": 4500,
+    "output_tokens": 180,
+    "cache_read_input_tokens": 0,
+    "cache_creation_input_tokens": 0
+   },
+   "cost_usd": 0.0162,
+   "display_width": 1200,
+   "display_height": 680,
+   "live_view_url": null,
+   "tags": [
+    "chat"
+   ],
+   "eval_run_id": null,
+   "eval_task_id": null,
+   "eval_passed": null,
+   "eval_detail": null,
+   "metadata": {
+    "thread_id": "31fb4a8b4ef8",
+    "budget": {
+     "max_steps": 40,
+     "max_turns": null,
+     "max_duration_s": 900.0,
+     "max_cost_usd": 3.0
+    },
+    "final_text": "Done: the old logs are gone.",
+    "model_client": {
+     "provider": "gemini",
+     "model": "gemini-4-neon",
+     "route": "api_key",
+     "project": null,
+     "location": null
+    }
+   },
+   "success": true,
+   "terminal": true
+  }
+ ]
+}

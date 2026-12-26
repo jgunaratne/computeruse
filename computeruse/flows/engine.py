@@ -40,6 +40,7 @@ from computeruse.agent.antigravity import (
     image_media,
 )
 from computeruse.agent.model import ModelError
+from computeruse.computer.machines import REAL_MACHINES, backend_kind
 from computeruse.evals.suite import find_suite
 from computeruse.flows.spec import (
     CRITIC,
@@ -821,8 +822,8 @@ class FlowService:
         return next((b.id for b in infos.values() if b.available), "simulated")
 
     def exclusive(self, backend: str) -> asyncio.Lock | None:
-        """The live desktop takes one session at a time; flows queue for it instead of failing."""
-        if backend != "desktop":
+        """A real screen takes one session at a time; flows queue for it instead of failing."""
+        if backend_kind(backend) not in REAL_MACHINES:
             return None
         return self._locks.setdefault(backend, asyncio.Lock())
 

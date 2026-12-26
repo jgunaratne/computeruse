@@ -1,0 +1,27 @@
+name: iOS app
+
+on:
+  push:
+    branches: [main]
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  pull_request:
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - run: xcodegen generate
+        working-directory: ios
+      - name: Build and test on whichever iPhone simulator the image has
+        working-directory: ios
+        run: |
+          id=$(xcrun simctl list devices available --json | python3 -c '
+          import json, sys
+          runtimes = json.load(sys.stdin)["devices"]
+          print([d["udid"] for r, ds in sorted(runtimes.items()) if "iOS" in r for d in ds if d["name"].startswith("iPhone")][-1])')
+          xcodebuild test -project ComputerUse.xcodeproj -scheme ComputerUse \
+            -destination "platform=iOS Simulator,id=$id" CODE_SIGNING_ALLOWED=NO

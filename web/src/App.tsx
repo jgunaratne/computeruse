@@ -11,6 +11,7 @@ import {
 } from "./lib/appearance";
 import { classNames } from "./lib/format";
 import { AgentsPage } from "./pages/AgentsPage";
+import { ChatsPage } from "./pages/ChatsPage";
 import { EvalsPage } from "./pages/EvalsPage";
 import { MetricsPage } from "./pages/MetricsPage";
 import { SchedulesPage } from "./pages/SchedulesPage";
@@ -63,6 +64,10 @@ export function App() {
             <span>computeruse</span>
           </Link>
           <nav className="nav" aria-label="Primary">
+            <Link to="/chats" className={route.name === "chats" ? "active" : ""}>
+              <span className="craft-icon nav-icon" data-craft-icon="message-square" aria-hidden="true" />
+              <span>Chats</span>
+            </Link>
             <Link to="/" className={route.name === "sessions" || route.name === "session" ? "active" : ""}>
               <span className="craft-icon nav-icon" data-craft-icon="monitor" aria-hidden="true" />
               <span>Sessions</span>
@@ -90,10 +95,10 @@ export function App() {
             className={classNames("chat-toggle", chatOpen && "toggled")}
             onClick={() => setChatOpen((v) => !v)}
             aria-pressed={chatOpen}
-            title="Chat with an Antigravity model about the agent or the session on screen"
+            title="Ask an Antigravity model about the agent or the session on screen"
           >
-            <span className="craft-icon nav-icon" data-craft-icon="message-square" aria-hidden="true" />
-            <span>Chat</span>
+            <span className="craft-icon nav-icon" data-craft-icon="sparkles" aria-hidden="true" />
+            <span>Assistant</span>
           </button>
           <span className="spacer" />
           <div className="appearance-box" aria-label="Appearance">
@@ -161,6 +166,7 @@ export function App() {
         <div className="body">
           <main>
             {route.name === "sessions" && <SessionsPage />}
+            {route.name === "chats" && <ChatsPage id={route.id} />}
             {route.name === "session" && <SessionPage key={route.id} id={route.id} />}
             {route.name === "agents" && <AgentsPage flowId={route.id} />}
             {route.name === "schedules" && <SchedulesPage scheduleId={route.id} />}

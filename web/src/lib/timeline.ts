@@ -30,6 +30,7 @@ export interface Turn {
   index: number;
   startedAt: number;
   texts: string[];
+  thoughts: string[];
   latency_ms?: number;
   usage?: Usage;
   stop_reason?: string;
@@ -80,7 +81,7 @@ export function buildTimeline(events: Event[]): Timeline {
   const turnFor = (idx: number, ts: number): Turn => {
     let t = turns.get(idx);
     if (!t) {
-      t = { index: idx, startedAt: ts, texts: [], steps: [] };
+      t = { index: idx, startedAt: ts, texts: [], thoughts: [], steps: [] };
       turns.set(idx, t);
       items.push({ kind: "turn", turn: t, ts, seq: 0 });
     }
@@ -119,6 +120,12 @@ export function buildTimeline(events: Event[]): Timeline {
       }
       case "model.retry":
         note(e, "warn", "Model call retried", String(d.error ?? ""));
+        break;
+      case "assistant.thinking":
+        turnFor(d.turn, e.ts).thoughts.push(String(d.text ?? ""));
+        break;
+      case "memory.saved":
+        note(e, "info", "Saved to this chat's memory", String(d.text ?? ""));
         break;
       case "assistant.text": {
         const t = turnFor(d.turn, e.ts);

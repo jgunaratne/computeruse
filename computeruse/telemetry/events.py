@@ -23,6 +23,8 @@ class EventType(str, Enum):
     MODEL_CALLED = "model.called"
     MODEL_RETRY = "model.retry"
     ASSISTANT_TEXT = "assistant.text"
+    ASSISTANT_THINKING = "assistant.thinking"  # the model's reasoning, when the provider shares it
+    MEMORY_SAVED = "memory.saved"  # the agent kept a note for this chat
     ACTION_PROPOSED = "action.proposed"
     GUARDRAIL_DECISION = "guardrail.decision"
     APPROVAL_REQUESTED = "approval.requested"
@@ -108,6 +110,8 @@ PRICING: dict[str, tuple[float, float]] = {
     "claude-haiku-4-5": (1.0, 5.0),
     "claude-3-7-sonnet": (3.0, 15.0),
     "claude-3-5-sonnet": (3.0, 15.0),
+    "gemini-4-neon": (3.0, 15.0),
+    "gemini-helium": (1.5, 7.5),
     "gemini-2.5-pro": (1.25, 10.0),
     "gemini-2.5-flash-lite": (0.10, 0.40),
     "gemini-2.5-flash": (0.30, 2.50),

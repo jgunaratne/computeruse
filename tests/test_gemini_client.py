@@ -84,13 +84,14 @@ def test_string_content_and_empty_turns():
     assert contents == [{"role": "user", "parts": [{"text": "hi"}]}]
 
 
-def test_from_gemini_parts_skips_thoughts_and_keeps_signatures():
+def test_from_gemini_parts_marks_thoughts_and_keeps_signatures():
     blocks = from_gemini_parts([
         {"thought": True, "text": "private reasoning"},
         {"text": "Working.", "thoughtSignature": "s0"},
         {"functionCall": {"name": "computer", "args": {"action": "key", "text": "Return"}}, "thoughtSignature": "s1"},
         {"functionCall": {"id": "fc-7", "name": "computer", "args": {"action": "screenshot"}}},
     ])
+    assert blocks.pop(0) == {"type": "thinking", "thinking": "private reasoning"}
     assert blocks[0] == {"type": "text", "text": "Working.", "thought_signature": "s0"}
     assert blocks[1]["type"] == "tool_use" and blocks[1]["id"].startswith("call_")
     assert blocks[1]["input"] == {"action": "key", "text": "Return"} and blocks[1]["thought_signature"] == "s1"
@@ -121,7 +122,7 @@ async def test_api_key_route_request_and_parse():
     assert decl["name"] == "computer" and "1280x800" in decl["description"]
     assert "zoom" in decl["parameters"]["properties"]["action"]["enum"]
     assert body["toolConfig"] == {"functionCallingConfig": {"mode": "AUTO"}}
-    assert body["generationConfig"] == {"maxOutputTokens": 64}
+    assert body["generationConfig"]["maxOutputTokens"] == 64
     assert len(body["contents"]) == 3
 
     assert turn.stop_reason == "tool_use" and turn.model == "gemini-test-001"
@@ -161,7 +162,7 @@ async def test_thinking_level_is_sent_then_dropped_when_rejected():
     rec, client = make_client([err(400, "thinking_level is not supported for this model"), gemini([{"text": "ok"}])],
                               thinking_level="high")
     await call(client)
-    assert rec.body(0)["generationConfig"]["thinkingConfig"] == {"thinkingLevel": "high"}
+    assert rec.body(0)["generationConfig"]["thinkingConfig"] == {"includeThoughts": True, "thinkingLevel": "high"}
     assert "thinkingConfig" not in rec.body(1)["generationConfig"]
 
 

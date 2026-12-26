@@ -57,11 +57,12 @@ ANTHROPIC_MESSAGES = "https://api.anthropic.com/v1/messages"
 
 # Gemini variants that are not screenshot-in / function-call-out text models.
 _GEMINI_EXCLUDE = ("image", "imagen", "veo", "tts", "audio", "live", "embedding", "transcribe", "translate",
-                   "omni", "robotics", "computer-use", "windsurf", "1p-", "exp-", "aqa")
+                   "omni", "robotics", "computer-use", "windsurf", "1p-", "exp-", "aqa", "cyber")
+_GEMINI_UNNUMBERED = {"gemini-helium": 4.0}  # newer ids without a version
 _GEMINI_VERSION = re.compile(r"^gemini-(\d+(?:\.\d+)?)")
 _CLAUDE_ID = re.compile(r"^claude-([a-z]+)-(\d+)(?:-(\d+))?(?:@(\w+))?$")
 _CLAUDE_FAMILY_RANK = {"opus": 0, "sonnet": 1, "haiku": 2}
-_GEMINI_TIER_RANK = (("pro", 0), ("flash-lite", 2), ("flash", 1))
+_GEMINI_TIER_RANK = (("carbon", 0), ("neon", 1), ("helium", 2), ("hydrogen", 3), ("argon", 4), ("pro", 0), ("flash-lite", 2), ("flash", 1))
 
 
 # -- results -----------------------------------------------------------------------
@@ -139,6 +140,8 @@ def is_text_gemini(model_id: str, methods: Iterable[str] | None = None) -> bool:
         return False
     if methods is not None and "generateContent" not in methods:
         return False
+    if model_id in _GEMINI_UNNUMBERED:
+        return True
     m = _GEMINI_VERSION.match(model_id)
     if m:
         return float(m.group(1)) >= 2.5
@@ -162,10 +165,11 @@ def rank(model: DiscoveredModel) -> tuple:
         family, major, minor, _ = cm.groups()
         return (0, -int(major), -int(minor or 0), _CLAUDE_FAMILY_RANK.get(family, 9), mid)
     gm = _GEMINI_VERSION.match(mid)
-    if gm:
+    if gm or mid in _GEMINI_UNNUMBERED:
+        version = float(gm.group(1)) if gm else _GEMINI_UNNUMBERED[mid]
         tier = next((r for key, r in _GEMINI_TIER_RANK if key in mid), 3)
         preview = 1 if "preview" in mid else 0
-        return (1, -float(gm.group(1)), tier, preview, mid)
+        return (1, -version, tier, preview, mid)
     return (2, 0, 0, 0, mid)
 
 

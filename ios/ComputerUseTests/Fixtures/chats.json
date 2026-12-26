@@ -1,0 +1,20 @@
+[
+ {
+  "id": "31fb4a8b4ef8",
+  "title": "How full are the disks? Backups are on the NAS.",
+  "backend": "terminal:ssh",
+  "model": "gemini-4-neon",
+  "created_at": 1798269498.99094,
+  "updated_at": 1798269520.30526,
+  "memory": [
+   {
+    "id": "2e5f5246",
+    "text": "Backups are kept on the NAS",
+    "by": "agent",
+    "at": 1798269517.5391405
+   }
+  ],
+  "status": "completed",
+  "last_session_id": "ba880282429c"
+ }
+]

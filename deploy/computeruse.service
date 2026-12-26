@@ -1,0 +1,20 @@
+# systemd unit for the server in /opt/computeruse. Setup: docs/REMOTE.md
+[Unit]
+Description=computeruse server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=computeruse
+WorkingDirectory=/opt/computeruse
+# Keys such as GEMINI_API_KEY, one per line, in a file only root can read.
+EnvironmentFile=-/etc/computeruse.env
+ExecStart=/opt/computeruse/.venv/bin/computeruse serve --host 0.0.0.0
+Restart=on-failure
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/opt/computeruse/data
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

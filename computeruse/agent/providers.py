@@ -44,6 +44,7 @@ from computeruse.agent.antigravity import (
     find_model,
 )
 from computeruse.agent.discovery import DiscoveryResult, ModelDiscovery
+from computeruse.agent.gemini import GEMINI_ALIASES
 from computeruse.agent.model import AnthropicModelClient, ModelClient
 from computeruse.agent.vertex import default_tool_mode, detect_adc
 from computeruse.config import Settings
@@ -62,7 +63,7 @@ SUGGESTED: dict[str, list[tuple[str, str]]] = {
                ("claude-sonnet-4-5", "Claude Sonnet 4.5")],
     "anthropic": [("claude-sonnet-4-5", "Claude Sonnet 4.5"), ("claude-opus-4-1", "Claude Opus 4.1"),
                   ("claude-haiku-4-5", "Claude Haiku 4.5")],
-    "gemini": [("gemini-3.1-pro-preview", "Gemini 3.1 Pro"), ("gemini-3.8-flash", "Gemini 3.8 Flash")],
+    "gemini": [("gemini-4-neon", "Gemini 4 Neon"), ("gemini-helium", "Gemini Helium")],
     "antigravity": [],
 }
 
@@ -262,7 +263,7 @@ class ModelCatalog:
         """→ (provider, bare model id). provider may be 'unknown'."""
         m = _PREFIX_RE.match(model_id)
         if m:
-            return m.group(1), m.group(2)
+            return m.group(1), GEMINI_ALIASES.get(m.group(2), m.group(2))
         pref = self.settings.model_provider
         if model_id.startswith("claude"):
             if pref == "vertex":
@@ -271,7 +272,7 @@ class ModelCatalog:
                 return "anthropic", model_id
             return "vertex", model_id
         if model_id.startswith("gemini"):
-            return "gemini", model_id
+            return "gemini", GEMINI_ALIASES.get(model_id, model_id)
         if _ANTIGRAVITY_ENUM_RE.match(model_id):
             return "antigravity", model_id
         return "unknown", model_id

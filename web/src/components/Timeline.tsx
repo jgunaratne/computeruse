@@ -56,6 +56,12 @@ function TurnView({ turn, selected, onSelect }: { turn: Turn; selected: number |
           </span>
         )}
       </div>
+      {turn.thoughts.map((t, i) => (
+        <details key={`th${i}`} className="msg-thinking">
+          <summary>Thinking</summary>
+          <pre>{t}</pre>
+        </details>
+      ))}
       {turn.texts.map((t, i) => (
         <p key={i} className="turn-text">
           {t}

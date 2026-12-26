@@ -28,3 +28,6 @@ web/.vite/
 .vscode/
 .DS_Store
 *.swp
+
+# Tokens for your own machines
+machines.toml

@@ -5,6 +5,8 @@ from __future__ import annotations
 import platform
 from datetime import UTC, datetime
 
+from computeruse.computer.machines import backend_kind
+
 BACKEND_NOTES = {
     "browser": (
         "You are operating a real Google Chrome window that fills the whole screen. "
@@ -15,6 +17,24 @@ BACKEND_NOTES = {
         "You are operating a real GNOME Linux desktop. Google Chrome and a terminal are in the dock at the "
         "bottom; the Activities overview opens with the Super key. Other people's windows may be open: never "
         "close, move or type into windows that are unrelated to your task."
+    ),
+    "mac": (
+        "You are operating a real Mac running macOS, with someone's own windows and files on it: never close, move or "
+        "type into windows that are unrelated to your task. The menu bar is at the top and the Dock usually at the "
+        "bottom; cmd+space opens Spotlight, the quickest way to open an app. Shortcuts use cmd where Linux and Windows "
+        "use ctrl. Middle-click, clicking with a modifier held and hold_key are not available."
+    ),
+    "vm": (
+        "You are operating a virtual machine through its console, exactly as if sitting at it: you may see a boot "
+        "screen, a login screen, a text console or a desktop, and it can run any operating system. Look before you "
+        "assume which. If the screen is black, press a harmless key such as shift to wake it. Only characters on a US "
+        "keyboard can be typed."
+    ),
+    "terminal": (
+        "You are operating a terminal: a shell on another machine. There is no pointer, so use only the type, key, "
+        "scroll and wait actions. Type a command, then press Return with the key action. The result includes the "
+        "terminal's text, which is exact, so rely on it rather than on the picture. Use wait for slow commands and ctrl+c "
+        "to stop one. Prefer commands that only read. Avoid full-screen programs and pagers (add --no-pager or | cat)."
     ),
     "docker": (
         "You are operating a sandboxed Linux desktop with Chromium filling the screen. "
@@ -32,7 +52,9 @@ BACKEND_NOTES = {
 def system_prompt(backend: str, display: tuple[int, int], extra: str | None = None) -> str:
     w, h = display
     now = datetime.now(UTC).strftime("%A, %B %d, %Y")
-    note = BACKEND_NOTES.get(backend, BACKEND_NOTES["remote"])
+    kind = backend_kind(backend)
+    note = BACKEND_NOTES.get(kind, BACKEND_NOTES["remote"])
+    shortcuts = "cmd+l, cmd+a, cmd+f, Tab" if kind == "mac" else "ctrl+l, ctrl+a, ctrl+f, Tab"
     parts = [
         f"<SYSTEM_CAPABILITY>\n"
         f"* You control a computer through screenshots and a `computer` tool (mouse, keyboard, scrolling).\n"
@@ -40,7 +62,7 @@ def system_prompt(backend: str, display: tuple[int, int], extra: str | None = No
         f"* {note}\n"
         f"* Architecture: {platform.machine()}. Today's date is {now}.\n"
         f"* After every action you automatically receive a fresh screenshot; do not request extra screenshots unless the screen may still be changing, in which case use `wait`.\n"
-        f"* Prefer keyboard shortcuts for navigation and text selection (ctrl+l, ctrl+a, ctrl+f, Tab). Type text with the `type` action; press chords with `key`.\n"
+        f"* Prefer keyboard shortcuts for navigation and text selection ({shortcuts}). Type text with the `type` action; press chords with `key`.\n"
         f"* Before clicking, locate the exact target in the latest screenshot and aim at its centre. If a click had no visible effect, do not repeat it blindly: zoom in on what changed, scroll, or try a different element.\n"
         f"* If text is too small to read reliably, use the `zoom` action (when available) on that region before acting.\n"
         f"* Dialogs, cookie banners and login walls are normal: dismiss them when they block the task. Never enter credentials or payment details unless the task explicitly provides them.\n"

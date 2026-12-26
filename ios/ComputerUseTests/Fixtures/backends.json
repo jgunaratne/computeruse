@@ -1,0 +1,47 @@
+[
+ {
+  "id": "browser",
+  "label": "Browser — real Chrome (sandboxed display)",
+  "description": "Google Chrome on a private virtual X display. Real web, isolated from your desktop; cookies and logins persist between sessions.",
+  "available": true,
+  "reason": null,
+  "isolated": true,
+  "options": {}
+ },
+ {
+  "id": "desktop",
+  "label": "Desktop — this VM's GNOME session",
+  "description": "Drives the live desktop of this machine through Mutter's RemoteDesktop/ScreenCast APIs. You can watch it in your remote-desktop window.",
+  "available": false,
+  "reason": "no D-Bus session bus",
+  "isolated": false,
+  "options": {}
+ },
+ {
+  "id": "simulated",
+  "label": "Simulated OS (eval fixture)",
+  "description": "Deterministic in-process desktop with Notes, Calculator, Settings and a toy Browser.",
+  "available": true,
+  "reason": null,
+  "isolated": true,
+  "options": {}
+ },
+ {
+  "id": "remote",
+  "label": "Remote VM (control daemon)",
+  "description": "Any VM running `computeruse daemon`; configure COMPUTERUSE_REMOTE_DAEMON_URL.",
+  "available": false,
+  "reason": "COMPUTERUSE_REMOTE_DAEMON_URL not set",
+  "isolated": true,
+  "options": {}
+ },
+ {
+  "id": "docker",
+  "label": "Docker sandbox VM",
+  "description": "Container from docker/Dockerfile (computeruse-sandbox:latest) with Chromium + noVNC live view.",
+  "available": true,
+  "reason": null,
+  "isolated": true,
+  "options": {}
+ }
+]

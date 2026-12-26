@@ -30,9 +30,9 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) for how it all fits together.
 | **Models** | Claude via **Vertex AI** with Application Default Credentials (no Anthropic key needed), Claude via the Anthropic API, and **Gemini** via API key or Vertex. One canonical transcript; per-provider wire formats (built-in `computer_20250124` tool, the newer `computer_toolset_20260801`, or a plain JSON-schema tool) are negotiated automatically |
 | **Agent harness** | Observe → think → act loop; coordinate scaling to model-friendly resolutions; harness-served `zoom` for small text; key `repeat`; screen-settle detection; screenshot history pruning; stuck detection with a nudge before giving up; recovery from `max_tokens`-truncated turns; step / time / cost budgets; retries & health checks around the computer |
 | **Guardrails** | Blocked key chords (stricter on a non-isolated desktop), domain allow/block lists for typed URLs, approval gates for credentials / card numbers / destructive shell commands, type-length limit. Per-session overrides can only *tighten* |
-| **Operator console** | Built on the **Craft Design System** (`web/public/vendor/craft-ds/`, 14 themes across Pro Spectrum, Studio, and Classic 3D bevel grammars + 4 UI font scales + `?theme=`/`?font=` deep links): live preview stream, timeline with model reasoning, action overlays (click rings, drag paths, scroll arrows, typed text), decision-vs-result frame scrubbing with `?step=N` deep links, pause / step / resume / cancel, approval banner, **take control** (click on the screen, type, press keys) and *instruct* the agent mid-task; a **chat panel** that talks to an Antigravity model about the session on screen (timeline + latest screenshot attached automatically) |
+| **Operator console** | Built on the **Craft Design System** (`web/public/vendor/craft-ds/`, 14 themes across Pro Spectrum, Studio, and Classic 3D bevel grammars + 4 UI font scales + `?theme=`/`?font=` deep links): live preview stream, timeline with model reasoning, action overlays (click rings, drag paths, scroll arrows, typed text), decision-vs-result frame scrubbing with `?step=N` deep links, pause / step / resume / cancel, approval banner, **take control** (click on the screen, type, press keys) and *instruct* the agent mid-task; an **assistant panel** that talks to an Antigravity model about the session on screen (timeline + latest screenshot attached automatically) |
 | **Agents (flows)** | A drag-and-drop canvas that wires several agents' inputs and outputs together — computer agents, tool-less Antigravity model agents with roles (director, researcher, planner, observer, summarizer), critics with a rubric and a round limit, joins and a shared journal file — run by the server with live state on every card; starts from multi-agent patterns (iterative loop, verifiable goal, fan out & condense) |
-| **Schedules & permissions** | A **Schedules** tab and background scheduler that run Antigravity prompts, computer-use sessions, or multi-agent flows on an hourly, daily, weekly (weekday/weekend aware), monthly, or one-off cadence with optional tracking conditions, unread completion dots, and a side-pane editor; plus **granular per-operation tool permissions** (*Always allow*, *Ask every time*, *Never allow*, and *⋯ Custom* category summaries) and one-click sample prompts that prefill Chat |
+| **Schedules & permissions** | A **Schedules** tab and background scheduler that run Antigravity prompts, computer-use sessions, or multi-agent flows on an hourly, daily, weekly (weekday/weekend aware), monthly, or one-off cadence with optional tracking conditions, unread completion dots, and a side-pane editor; plus **granular per-operation tool permissions** (*Always allow*, *Ask every time*, *Never allow*, and *⋯ Custom* category summaries) and one-click sample prompts that prefill the Assistant |
 | **Telemetry & metrics** | Every event persisted to SQLite + PNG frames; success rate, false completions (model said done, verifier disagreed), failure taxonomy, p50/p95 model & action latency, guardrail interventions, cost; markdown **readout** for a usage write-up |
 | **Evals** | YAML suites with verifiers (`sim_state`, `chrome_tab`, `shell`, `final_text`, `guardrail`, `all`/`any`), negative controls, reference scripts so suites run without a model, concurrency, CI gate (`--min-pass-rate`), replay of recorded sessions |
 
@@ -67,7 +67,7 @@ The harness speaks one canonical transcript; providers are swapped per model id.
 |---|---|---|---|
 | **Vertex AI** (Claude) | `gcloud auth application-default login` + `GOOGLE_CLOUD_PROJECT` (one or more projects, comma-separated) | per project — e.g. `claude-opus-5-5`, `claude-sonnet-4-5` in one project; `claude-sonnet-5` in another | Claude 4.x: built-in `computer_20250124` (beta header). Claude 5.x: `computer_toolset_20260801` (one tool per action, adds `zoom`) |
 | **Anthropic API** | `ANTHROPIC_API_KEY` | any `claude-*` | built-in `computer_20250124` |
-| **Gemini** | `GEMINI_API_KEY`, or Vertex via ADC | `gemini-3.1-pro-preview`, `gemini-3.8-flash`, … | plain JSON-schema function (same action vocabulary) |
+| **Gemini** | `GEMINI_API_KEY`, or Vertex via ADC | `gemini-4-neon`, `gemini-helium` (also accepted as `gemini-4-helium`), … | plain JSON-schema function (same action vocabulary) |
 | **Antigravity** | a running Antigravity Language Server (no key) | whatever your Antigravity offers: `antigravity:<model-id>` for any Gemini / Claude tier it lists, including builds not on the public APIs | JSON reply protocol: the model answers with one `{"action": …}` object per turn (no function calling) |
 
 Where the Anthropic public API is not reachable (or you have no Anthropic key),
@@ -134,9 +134,21 @@ uv run computeruse models | sed -n '/antigravity/p'      # ✓ antigravity:<mode
 uv run computeruse run -b simulated -m antigravity:<model-id> -t "Open Notes, type hello, save."
 ```
 
-### Chat panel (talk to an Antigravity model about a session)
+### Chats with the agent
 
-The **Chat** button in the console's sidebar opens a panel on the right that talks
+**Chats** is the everyday way to use computeruse: pick a computer, say what you need, and keep going. The
+list is on the left, the conversation in the middle, the live screen on the right.
+
+* A message starts a task. A message sent while the agent works steers that task instead.
+* The next task knows what was asked and answered before in the same chat, and the chat's **memory**: short
+  notes you add, or the agent saves when you tell it something lasting. Other chats see neither.
+* The agent's thinking, words and steps show as they happen, then fold into "Worked for …". Each task is
+  also an ordinary session, with its recording under **Sessions**.
+* From a shell or another agent: `computeruse ask --on terminal:pve1 "How full are the disks?"`.
+
+### Assistant panel (talk to an Antigravity model about a session)
+
+The **Assistant** button in the console's sidebar opens a panel on the right that talks
 to the same Antigravity models — ask what the agent is doing, why a step failed,
 what is on the screen, or anything else. It needs a running Antigravity (the panel
 says so otherwise) and nothing more.
@@ -205,7 +217,7 @@ the first real request.
 
 Routing rules (`computeruse/agent/providers.py`): `claude-*` → Anthropic API if a
 key is set, else Vertex; `gemini-*` → Gemini API key, else Vertex. Force a route
-with a prefix (`vertex:claude-sonnet-4-5`, `gemini:gemini-3.8-flash`) or globally
+with a prefix (`vertex:claude-sonnet-4-5`, `gemini:gemini-4-neon`) or globally
 with `COMPUTERUSE_MODEL_PROVIDER=auto|anthropic|vertex|gemini|none`. The console's
 model picker, `GET /api/models` and `GET /api/config` list the discovered ids per
 provider with availability, the serving project and the reason when one is
@@ -244,7 +256,7 @@ Press **✋ Take control** on any live session (or hold it from the start with
 its next checkpoint and the screen in the console becomes the computer's input
 surface: your mouse moves, clicks, drags and wheel, and your keyboard, are
 forwarded over the session websocket as ordinary computer actions, with the
-preview stream raised to `COMPUTERUSE_CONTROL_PREVIEW_FPS` (12) while you drive.
+preview stream raised to `COMPUTERUSE_CONTROL_PREVIEW_FPS` (30) while you drive.
 
 * `ctrl`/`⌘`+`v` pastes **your** clipboard into the computer (typed as text);
   `ctrl`+`shift`+`v` pastes the *computer's* clipboard. `⌘` is sent as `ctrl`.
@@ -457,10 +469,10 @@ accept their conventional un-prefixed names. The important ones:
 | `GEMINI_API_KEY` | – | Gemini via the Developer API |
 | `COMPUTERUSE_MODEL_PROVIDER` | `auto` | `auto` / `anthropic` / `vertex` / `gemini` / `antigravity` / `none` — pin or disable providers |
 | `COMPUTERUSE_ANTIGRAVITY_ADDRESS` / `_CSRF_TOKEN` / `_ARCHIVE` | auto-detected / `true` | Antigravity Language Server to use; the token is a secret; archive each session's (and chat's) conversation when it ends |
-| `COMPUTERUSE_CHAT_MODEL` | – (first Flash-class model) | default model of the console's chat panel (`antigravity:` prefix optional) |
+| `COMPUTERUSE_CHAT_MODEL` | – (first Flash-class model) | default model of the console's assistant panel (`antigravity:` prefix optional) |
 | `COMPUTERUSE_MODEL` | `claude-sonnet-4-5` | default model (falls back to the first available suggestion) |
 | `COMPUTERUSE_VERTEX_TOOL_MODE` | `auto` | `builtin` / `toolset` / `custom`; `auto` picks by model family and adapts on 400 |
-| `COMPUTERUSE_THINKING_EFFORT` | – | `low` / `medium` / `high` → adaptive thinking (Claude) / thinking level (Gemini); dropped if the model rejects it |
+| `COMPUTERUSE_THINKING_EFFORT` | – | `minimal` / `low` / `medium` / `high` / `xhigh` → adaptive thinking (Claude) / thinking level (Gemini); dropped if the model rejects it |
 | `COMPUTERUSE_PRICING_OVERRIDES` | `{}` | JSON `{model: [usd_in, usd_out]}` per million tokens |
 | `COMPUTERUSE_DEFAULT_MAX_STEPS` / `_MAX_DURATION_S` / `_MAX_COST_USD` | `40` / `900` / `3.0` | per-session budgets; each session may set its own (steps up to 5000) and raise them while running (`budget` control) |
 | `COMPUTERUSE_SCREENSHOT_HISTORY` | `3` | images kept in model context |
@@ -469,6 +481,8 @@ accept their conventional un-prefixed names. The important ones:
 | `COMPUTERUSE_BROWSER_SIZE` | `1280x800` | virtual display size for `browser` |
 | `COMPUTERUSE_DATA_DIR` | `data` | SQLite DB + frames |
 | `COMPUTERUSE_HOST` / `_PORT` | `127.0.0.1` / `8787` | where `serve` listens; anything but loopback turns the access token on (below) |
+| `COMPUTERUSE_MACHINES_FILE` | `machines.toml` | your Macs, Proxmox hosts and terminals ([docs/REMOTE.md](docs/REMOTE.md)) |
+| `COMPUTERUSE_PREVIEW_FPS` / `_CONTROL_PREVIEW_FPS` | `24` / `30` | live view limit while watching / in control |
 | `COMPUTERUSE_ACCESS_TOKEN` | – (generated) | what other machines must present; a secret |
 
 ### Opening the console from another machine
@@ -488,7 +502,13 @@ bar, so plain links work afterwards. Scripts send `Authorization: Bearer <token>
 (or `?token=`). The token is `COMPUTERUSE_ACCESS_TOKEN` if set, otherwise
 generated on first use and kept in `<data_dir>/access_token` (owner-only), so
 restarts keep your cookie valid; delete the file to revoke it. Requests from the
-machine itself (loopback) never need it.
+machine itself (loopback) never need it, unless a proxy or tunnel passed them on.
+
+### iPhone app
+
+`uv run computeruse pair` prints the access link as a QR code for the app in [`ios/`](ios/README.md).
+Use `--address` for a Tailscale name or another interface, `--url` when a TLS proxy or tunnel is in
+front. The server must listen beyond loopback, or have `COMPUTERUSE_ACCESS_TOKEN` set behind a tunnel.
 
 ## Evals & metrics
 

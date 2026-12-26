@@ -1,0 +1,34 @@
+[
+ {
+  "id": "browser-smoke/navigate_example",
+  "suite": "browser-smoke",
+  "task_id": "navigate_example",
+  "backend": "browser",
+  "instruction": "Navigate to https://example.com and wait for it to load.",
+  "tags": [
+   "browser",
+   "navigation"
+  ],
+  "checker": {
+   "type": "chrome_tab",
+   "url_contains": "example.com",
+   "title_contains": "Example Domain"
+  }
+ },
+ {
+  "id": "browser-smoke/wikipedia_article",
+  "suite": "browser-smoke",
+  "task_id": "wikipedia_article",
+  "backend": "browser",
+  "instruction": "Open the English Wikipedia article about the Python programming language.",
+  "tags": [
+   "browser",
+   "navigation",
+   "search"
+  ],
+  "checker": {
+   "type": "chrome_tab",
+   "url_regex": "wikipedia\\.org/wiki/Python_\\(programming_language\\)"
+  }
+ }
+]

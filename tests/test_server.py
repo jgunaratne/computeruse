@@ -281,7 +281,7 @@ def test_asgi_transport_smoke(settings):
     async def go():
         app = create_app(settings)
         async with app.router.lifespan_context(app):
-            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://localhost") as c:
                 assert (await c.get("/api/health")).json()["ok"]
 
     asyncio.run(go())

@@ -111,6 +111,31 @@ export interface Session {
   terminal: boolean;
 }
 
+/** One fact kept for a single chat. The agent and the person can both add them. */
+export interface ThreadNote {
+  id: string;
+  text: string;
+  by: "you" | "agent";
+  at: number;
+}
+
+/** A chat with the computer-use agent. Each message it acts on is a session. */
+export interface Thread {
+  id: string;
+  title: string;
+  backend: string;
+  model: string;
+  created_at: number;
+  updated_at: number;
+  memory: ThreadNote[];
+  status: SessionStatus | null;
+  last_session_id: string | null;
+}
+
+export interface ThreadDetail extends Thread {
+  sessions: Session[];
+}
+
 export type EventType =
   | "session.started"
   | "session.paused"
@@ -120,6 +145,8 @@ export type EventType =
   | "model.called"
   | "model.retry"
   | "assistant.text"
+  | "assistant.thinking"
+  | "memory.saved"
   | "action.proposed"
   | "guardrail.decision"
   | "approval.requested"

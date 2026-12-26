@@ -1,0 +1,67 @@
+{
+ "model": "claude-sonnet-4-5",
+ "models": [
+  {
+   "id": "claude-sonnet-4-5",
+   "label": "Claude Sonnet 4.5",
+   "provider": "vertex",
+   "available": false,
+   "reason": "no credentials",
+   "tool": "builtin",
+   "verified": false,
+   "source": "suggested",
+   "project": null,
+   "version": "",
+   "stage": ""
+  },
+  {
+   "id": "claude-opus-5-5",
+   "label": "Claude Opus 5.5",
+   "provider": "vertex",
+   "available": false,
+   "reason": "no credentials",
+   "tool": "toolset",
+   "verified": false,
+   "source": "suggested",
+   "project": null,
+   "version": "",
+   "stage": ""
+  }
+ ],
+ "models_available": false,
+ "model_access": {},
+ "models_discovery": {},
+ "tool_version": "computer_20250124",
+ "preview_fps": 4.0,
+ "control_preview_fps": 12.0,
+ "browser_size": "1280x800",
+ "browser_profile": {},
+ "defaults": {
+  "max_steps": 40,
+  "max_duration_s": 900.0,
+  "max_cost_usd": 3.0,
+  "stuck_threshold": 3,
+  "screenshot_history": 3,
+  "settle_ms": 350,
+  "approval_timeout_s": 600.0
+ },
+ "guardrails": {
+  "allowed_domains": [],
+  "blocked_domains": [],
+  "blocked_keys": [
+   "ctrl+alt+Delete",
+   "ctrl+alt+BackSpace",
+   "ctrl+alt+F1",
+   "ctrl+alt+F2"
+  ],
+  "desktop_blocked_keys": [
+   "super+l",
+   "ctrl+alt+l",
+   "alt+F4",
+   "super+q",
+   "ctrl+q",
+   "alt+F2"
+  ],
+  "max_type_length": 4000
+ }
+}

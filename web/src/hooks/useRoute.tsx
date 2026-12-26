@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 
 export type Route =
   | { name: "sessions" }
+  | { name: "chats"; id?: string }
   | { name: "session"; id: string }
   | { name: "agents"; id?: string }
   | { name: "schedules"; id?: string }
@@ -11,6 +12,7 @@ export type Route =
 export function parseRoute(pathname: string): Route {
   const parts = pathname.split("/").filter(Boolean);
   if (parts[0] === "sessions" && parts[1]) return { name: "session", id: parts[1] };
+  if (parts[0] === "chats") return { name: "chats", id: parts[1] };
   if (parts[0] === "agents") return { name: "agents", id: parts[1] };
   if (parts[0] === "schedules") return { name: "schedules", id: parts[1] };
   if (parts[0] === "metrics") return { name: "metrics" };

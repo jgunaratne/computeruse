@@ -13,7 +13,7 @@ import uuid
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from computeruse.agent.guardrails import GuardrailPolicy
+from computeruse.agent.guardrails import GuardrailPolicy, TerminalCommands
 from computeruse.agent.loop import AgentLoop, LoopResult, RunConfig, SessionController
 from computeruse.agent.model import (
     ModelClient,
@@ -29,13 +29,15 @@ from computeruse.computer.actions import (
     parse_action,
 )
 from computeruse.computer.base import Computer, ComputerError, Frame
+from computeruse.computer.machines import REAL_MACHINES, backend_kind
 from computeruse.computer.registry import BackendRegistry
-from computeruse.computer.remote import RemoteComputer
+from computeruse.computer.terminal import TerminalComputer
 from computeruse.config import Settings
 from computeruse.flows.engine import FlowService
 from computeruse.schedules.engine import ScheduleService
 from computeruse.server.chat import ChatService
 from computeruse.server.operator import OperatorControl
+from computeruse.server.threads import ThreadService
 from computeruse.telemetry.bus import EventBus
 from computeruse.telemetry.events import (
     Event,
@@ -79,6 +81,15 @@ class SessionRunner:
     # -- Recorder protocol --------------------------------------------------
 
     async def emit(self, type: EventType, data: dict[str, Any]) -> None:
+        if type in (EventType.ASSISTANT_TEXT, EventType.SESSION_ENDED):
+            key = "text" if type == EventType.ASSISTANT_TEXT else "final_text"
+            if data.get(key):
+                visible, notes = self.orch.threads.filter_text(self.record, data[key])
+                data = {**data, key: visible or None}
+                for note in notes if type == EventType.ASSISTANT_TEXT else []:
+                    await self.emit(EventType.MEMORY_SAVED, {"text": note})
+                if type == EventType.ASSISTANT_TEXT and not visible:
+                    return
         self._seq += 1
         event = Event(session_id=self.record.id, seq=self._seq, type=type, data=data)
         self._apply(event)
@@ -196,6 +207,7 @@ class SessionRunner:
             self.orch.bus.close_session(r.id)
             self.done.set()
             self.orch._release(self)
+            await self.orch.threads.on_done(self)
 
     async def _close_model(self) -> None:
         """Record what the model client knows about itself (e.g. the Antigravity conversation id), then release it."""
@@ -378,16 +390,28 @@ class SessionRunner:
         """Push cheap JPEG frames to live viewers while the session is active (faster while a human drives)."""
         s = self.orch.settings
         last_sha: str | None = None
+        viewers = 0
+        spent = 0.0
         while True:
             fps = s.control_preview_fps if self.operator.active else s.preview_fps
-            await asyncio.sleep(1.0 / max(0.5, float(fps)))
-            if self.orch.bus.subscriber_count(self.record.id) == 0:
+            await asyncio.sleep(max(0.005, 1.0 / max(0.5, float(fps)) - spent))
+            spent = 0.0
+            before, viewers = viewers, self.orch.bus.subscriber_count(self.record.id)
+            if viewers == 0:
                 continue
+            if viewers > before:
+                last_sha = None  # someone new is watching: send a frame even if nothing moves
+            started = time.monotonic()
             try:
-                async with self._lock:
+                if getattr(self.computer, "live_preview", False):  # safe to look while an action runs
                     jpeg = await self._preview_jpeg()
+                else:
+                    async with self._lock:
+                        jpeg = await self._preview_jpeg()
             except Exception:  # noqa: BLE001 - preview is best-effort
                 continue
+            finally:
+                spent = time.monotonic() - started
             if jpeg is None:
                 continue
             sha = str(hash(jpeg))
@@ -399,8 +423,8 @@ class SessionRunner:
                                         data={"jpeg_b64": base64.b64encode(jpeg).decode()}))
 
     async def _preview_jpeg(self) -> bytes | None:
-        if isinstance(self.computer, RemoteComputer):
-            return await self.computer.preview_jpeg(quality=50)
+        if preview := getattr(self.computer, "preview_jpeg", None):
+            return await preview(quality=60)
         frame = await self.computer.screenshot()
         buf = io.BytesIO()
         frame.image().save(buf, format="JPEG", quality=50)
@@ -423,6 +447,7 @@ class Orchestrator:
         self.registry = BackendRegistry(settings)
         self.catalog = ModelCatalog(settings)
         self.chat = ChatService(self)
+        self.threads = ThreadService(self)
         self.flows = FlowService(self)
         self.schedules = ScheduleService(self)
         self.runners: dict[str, SessionRunner] = {}
@@ -436,20 +461,27 @@ class Orchestrator:
 
     # -- construction helpers --------------------------------------------------
 
-    def make_policy(self, overrides: dict[str, Any] | None = None) -> GuardrailPolicy:
+    def make_policy(self, overrides: dict[str, Any] | None = None, backend: str = "",
+                    computer: Computer | None = None) -> GuardrailPolicy:
         """Guardrails for one session. Overrides can only tighten the global settings:
         extra blocked domains/keys are unioned, an allowlist replaces/narrows the global one."""
         s, o = self.settings, overrides or {}
         allowed = list(o.get("allowed_domains") or s.allowed_domains)
         if s.allowed_domains and o.get("allowed_domains"):
             allowed = [d for d in o["allowed_domains"] if d in s.allowed_domains] or list(s.allowed_domains)
+        kind = backend_kind(backend)
+        terminal = None
+        if isinstance(computer, TerminalComputer):
+            machine = self.registry.machine(backend)
+            terminal = TerminalCommands(computer.current_line, ask_always=bool(machine) and machine.options.get("approve") == "all")
         return GuardrailPolicy.default(
             blocked_keys=[*s.blocked_keys, *o.get("blocked_keys", [])],
-            desktop_blocked_keys=s.desktop_blocked_keys,
+            desktop_blocked_keys=s.mac_blocked_keys if kind == "mac" else s.desktop_blocked_keys,
             allowed_domains=allowed,
             blocked_domains=[*s.blocked_domains, *o.get("blocked_domains", [])],
             max_type_length=min(s.max_type_length, int(o.get("max_type_length") or s.max_type_length)),
             operation_permissions=self.schedules._permissions,
+            terminal=terminal,
         )
 
     def make_model(self, name: str, computer: Computer, script: list[dict[str, Any]] | None = None) -> ModelClient:
@@ -489,12 +521,13 @@ class Orchestrator:
                              eval_task_id: str | None = None, checker: Checker | None = None,
                              autostart: bool = True, metadata: dict[str, Any] | None = None,
                              guardrails: dict[str, Any] | None = None) -> SessionRecord:
+        await self.registry.refresh()
         info = self.registry.info(backend)
         if not info.available:
             raise ValueError(f"backend {backend!r} unavailable: {info.reason}")
-        if backend == "desktop" and any(r.record.backend == "desktop" and not r.done.is_set()
+        if backend_kind(backend) in REAL_MACHINES and any(r.record.backend == backend and not r.done.is_set()
                                         for r in self.runners.values()):
-            raise ValueError("another session is already driving the desktop; wait for it to finish")
+            raise ValueError(f"another task is already using {info.label}. Wait for it to finish, or stop it")
         computer = self.registry.create(backend, backend_options)
         model_client = self.make_model(model, computer, script)
         config = self.make_config(task, overrides, backend)
@@ -507,7 +540,7 @@ class Orchestrator:
             eval_run_id=eval_run_id, eval_task_id=eval_task_id, metadata=meta,
         )
         self.store.create_session(record)
-        runner = SessionRunner(self, record, computer, model_client, config, self.make_policy(guardrails),
+        runner = SessionRunner(self, record, computer, model_client, config, self.make_policy(guardrails, backend, computer),
                                isolated=info.isolated, checker=checker)
         self.runners[record.id] = runner
         if autostart:

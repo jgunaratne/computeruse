@@ -1,0 +1,152 @@
+[
+ {
+  "session_id": "4e18b62d179d",
+  "seq": 1,
+  "ts": 1798233413.3689363,
+  "type": "session.started",
+  "data": {
+   "task": "Clean the scratch folder",
+   "backend": "simulated",
+   "model": "scripted",
+   "display": {
+    "width": 1024,
+    "height": 768
+   },
+   "model_display": {
+    "width": 1024,
+    "height": 768
+   },
+   "config": {
+    "max_steps": 40,
+    "max_duration_s": 900.0,
+    "max_cost_usd": 3.0,
+    "screenshot_history": 3,
+    "stuck_threshold": 3
+   },
+   "live_view_url": null
+  }
+ },
+ {
+  "session_id": "4e18b62d179d",
+  "seq": 2,
+  "ts": 1798233413.399691,
+  "type": "frame",
+  "data": {
+   "seq": 1,
+   "url": "/api/sessions/4e18b62d179d/frames/1.png",
+   "width": 1024,
+   "height": 768,
+   "sha1": "f30bf28edc4a97181ba02491291cdcd5a39ff673",
+   "kind": "initial",
+   "step": null
+  }
+ },
+ {
+  "session_id": "4e18b62d179d",
+  "seq": 3,
+  "ts": 1798233413.3999915,
+  "type": "turn.started",
+  "data": {
+   "turn": 0,
+   "step": 0
+  }
+ },
+ {
+  "session_id": "4e18b62d179d",
+  "seq": 4,
+  "ts": 1798233413.650838,
+  "type": "model.called",
+  "data": {
+   "turn": 0,
+   "latency_ms": 250.6,
+   "retries": 0,
+   "stop_reason": "tool_use",
+   "usage": {
+    "input_tokens": 1500,
+    "output_tokens": 80,
+    "cache_read_input_tokens": 0,
+    "cache_creation_input_tokens": 0
+   },
+   "model": "scripted",
+   "n_tool_uses": 1,
+   "content": [
+    {
+     "type": "text",
+     "text": "Removing it."
+    },
+    {
+     "type": "tool_use",
+     "id": "toolu_46bf9a5b2f1946da",
+     "name": "computer",
+     "input": {
+      "action": "type",
+      "text": "sudo rm -rf /tmp/scratch/some/very/long/path/that/the/label/truncates"
+     }
+    }
+   ],
+   "cumulative_cost_usd": null
+  }
+ },
+ {
+  "session_id": "4e18b62d179d",
+  "seq": 5,
+  "ts": 1798233413.6510975,
+  "type": "assistant.text",
+  "data": {
+   "turn": 0,
+   "text": "Removing it."
+  }
+ },
+ {
+  "session_id": "4e18b62d179d",
+  "seq": 6,
+  "ts": 1798233413.6512492,
+  "type": "action.proposed",
+  "data": {
+   "step": 0,
+   "turn": 0,
+   "tool_use_id": "toolu_46bf9a5b2f1946da",
+   "kind": "type",
+   "action": {
+    "action": "type",
+    "text": "sudo rm -rf /tmp/scratch/some/very/long/path/that/the/label/truncates"
+   },
+   "model_input": {
+    "action": "type",
+    "text": "sudo rm -rf /tmp/scratch/some/very/long/path/that/the/label/truncates"
+   },
+   "description": "type 'sudo rm -rf /tmp/scratch/some/very/lo…'",
+   "coordinates": []
+  }
+ },
+ {
+  "session_id": "4e18b62d179d",
+  "seq": 7,
+  "ts": 1798233413.651512,
+  "type": "guardrail.decision",
+  "data": {
+   "step": 0,
+   "decision": "require_approval",
+   "rule": "sensitive_text",
+   "reason": "typed text contains a recursive delete"
+  }
+ },
+ {
+  "session_id": "4e18b62d179d",
+  "seq": 8,
+  "ts": 1798233413.6515803,
+  "type": "approval.requested",
+  "data": {
+   "step": 0,
+   "approval_id": "4e18b62d179d:0",
+   "kind": "type",
+   "description": "type 'sudo rm -rf /tmp/scratch/some/very/lo…'",
+   "action": {
+    "action": "type",
+    "text": "sudo rm -rf /tmp/scratch/some/very/long/path/that/the/label/truncates"
+   },
+   "rule": "sensitive_text",
+   "reason": "typed text contains a recursive delete"
+  }
+ }
+]

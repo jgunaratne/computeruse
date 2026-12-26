@@ -71,6 +71,12 @@ class Frame:
         return Image.open(io.BytesIO(self.png)).convert("RGB")
 
 
+def encode_jpeg(img: Image.Image, quality: int) -> bytes:
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG", quality=quality)
+    return buf.getvalue()
+
+
 class ComputerError(RuntimeError):
     """Backend is unavailable or failed to perform an action."""
 

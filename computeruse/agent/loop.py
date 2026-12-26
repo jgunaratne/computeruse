@@ -385,6 +385,9 @@ class AgentLoop:
                 "n_tool_uses": len(turn.tool_uses), "content": turn.content,
                 "cumulative_cost_usd": self.cost_usd,
             })
+            for block in turn.content:
+                if block.get("type") == "thinking" and (thought := str(block.get("thinking") or "").strip()):
+                    await self.rec.emit(EventType.ASSISTANT_THINKING, {"turn": turn_idx, "text": thought})
             for text in turn.texts:
                 await self.rec.emit(EventType.ASSISTANT_TEXT, {"turn": turn_idx, "text": text})
             messages.append({"role": "assistant", "content": turn.content})

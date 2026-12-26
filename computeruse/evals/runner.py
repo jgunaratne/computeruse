@@ -12,6 +12,7 @@ import uuid
 from collections import Counter
 from typing import Any
 
+from computeruse.computer.machines import REAL_MACHINES, backend_kind
 from computeruse.evals.suite import Suite, TaskSpec, run_checker
 from computeruse.server.orchestrator import Orchestrator
 from computeruse.telemetry.events import SessionRecord
@@ -37,11 +38,12 @@ async def run_suite(orch: Orchestrator, suite: Suite, *, model: str, repeats: in
         missing = [t.id for t in tasks if not t.script]
         if missing:
             raise ValueError(f"tasks without a reference script cannot run with model=scripted: {missing}")
+    await orch.registry.refresh()
     info = orch.registry.info(backend)
     if not info.available:
         raise ValueError(f"backend {backend!r} unavailable: {info.reason}")
     orch.store.create_eval_run(run_id, suite.name, model, backend)
-    sem = asyncio.Semaphore(max(1, concurrency if backend != "desktop" else 1))
+    sem = asyncio.Semaphore(max(1, 1 if backend_kind(backend) in REAL_MACHINES else concurrency))
     records: list[SessionRecord] = []
     started = time.time()
 

@@ -132,7 +132,10 @@ session so a crash there cannot take the server down.
 | `computeruse/server/orchestrator.py` | `Orchestrator`, `SessionRunner`, policy/model/config factories |
 | `computeruse/server/operator.py` | `OperatorControl`: takeover bookkeeping and the privacy-preserving summary briefed to the model |
 | `computeruse/server/routes.py` | REST + WebSocket API under `/api`, `InputPump` for operator input |
-| `computeruse/server/chat.py` | `ChatService`: the console's chat panel — tool-less Antigravity conversations, non-blocking turns, session grounding (`session_context`) |
+| `computeruse/server/threads.py`, `thread_routes.py` | `ThreadService` and `/api/threads*`: chats with the agent. A message becomes a session (or steers the running one); `build_context` gives it the chat's earlier turns and memory through `system_prompt_extra`; `<remember>` tags in replies are stored and hidden |
+| `computeruse/computer/machines.py` | `machines.toml` → computers (`mac:`, `vm:`, `terminal:`), listed by `BackendRegistry.refresh()` |
+| `computeruse/computer/ghostmac.py`, `proxmox.py` + `vnc.py`, `terminal.py`, `agentd.py` | Macs through GhostMacAgent, VM consoles through the Proxmox API (RFB client), shells over SSH (drawn by pyte, with exact text as output), shells through agentd tasks |
+| `computeruse/server/chat.py` | `ChatService`: the console's assistant panel — tool-less Antigravity conversations, non-blocking turns, session grounding (`session_context`) |
 | `computeruse/server/schemas.py` | Request/response models |
 | `computeruse/server/app.py` | `create_app`, lifespan, CORS, SPA static serving |
 | `computeruse/server/access.py` | `AccessGate`: the access token other machines need when the server listens beyond loopback (§14) |
@@ -147,10 +150,11 @@ session so a crash there cannot take the server down.
 | `computeruse/server/schedule_routes.py` | `/api/schedules*` and `/api/permissions` |
 | `computeruse/evals/suite.py` | YAML suite loader, `TaskSpec`, verifier implementations |
 | `computeruse/evals/runner.py` | Suite runner with concurrency, summaries, markdown report |
-| `computeruse/cli.py` | `serve`, `run`, `eval`, `readout`, `doctor`, `daemon` |
+| `computeruse/cli.py` | `serve`, `pair`, `ask`, `run`, `eval`, `readout`, `doctor`, `daemon` |
 | `web/src` | React console: pages, timeline derivation, screen overlays, stream hook, `lib/appearance.ts` (Craft DS theme/scale bridge + icon hydration), `lib/input.ts` (DOM events → computer actions) |
 | `web/public/vendor/craft-ds` | Read-only hash-pinned Craft Design System kit (`craft-ds.css`, `craft-ds.js`, `tokens.json`, 161 SVG icons, Inter + JetBrains Mono fonts); project mapping in `craft-ds.json` and `docs/DESIGN.md` |
 | `web/src/flow/` | The Agents tab's node editor: `graph.ts` (geometry and pure edits on a flow), `FlowCanvas` (pan/zoom, drag to move and wire, palette drops, run overlay), `NodeCard`, `FlowInspector` |
+| `ios/` | Native iPhone client over the same HTTP and WebSocket API: `Core` (wire types, client, timeline, input mapping), `Remote` (touch screen, keyboard), `Views` |
 | `docker/` | Sandbox image (daemon + Chromium + noVNC), server image |
 | `tests/` | Unit, API (TestClient incl. WebSocket), real-Xvfb driver tests |
 
@@ -1002,7 +1006,10 @@ All under `/api` (interactive docs at `/api/docs`):
 | `WS sessions/{id}/ws`, `WS events/ws` | streams (§7.3) |
 | `GET metrics/summary?since_s&backend&include_evals`, `GET metrics/timeseries?days`, `GET metrics/readout` | product metrics |
 | `GET evals/suites`, `POST evals/run` (202, background), `GET evals/runs`, `GET evals/runs/{id}` | eval harness |
-| `GET chat` | chat panel capabilities: `{available, reason, default_model, models[] (id, label, supports_images, available, reason), chats[]}`; `available` is false without a reachable Antigravity Language Server |
+| `GET/POST threads`, `GET/PATCH/DELETE threads/{id}` | chats with the agent: `{id, title, backend, model, memory[], status, last_session_id}`, with `sessions[]` when read singly |
+| `POST threads/{id}/messages` | `{text, overrides?, script?}` → 202 `{session_id, started, thread}`; `started` is false when the message went to the running session. Follow it on that session's socket |
+| `POST threads/{id}/memory`, `DELETE threads/{id}/memory/{note}` | the chat's notes |
+| `GET chat` | assistant panel capabilities: `{available, reason, default_model, models[] (id, label, supports_images, available, reason), chats[]}`; `available` is false without a reachable Antigravity Language Server |
 | `POST chat` | `{model?, title?}` → 201 chat (nothing is sent to Antigravity until the first message); 503 when chat is unavailable, 400 on an unknown model |
 | `GET chat/{id}?wait_s` | the chat with its messages; `wait_s` (≤ 30) long-polls while a reply is pending and returns early when it lands |
 | `POST chat/{id}/messages` | `{text, model?, session_id?, screenshot}` → 202 `{user_message, message (pending), chat}`; the reply is generated in the background. `model` switches the planner for this and later turns; `session_id` appends that session's timeline entries the chat has not seen yet (plus the latest frame as inline PNG unless `screenshot=false` or the model is text-only) — the attached range is recorded on the user message as `context`. 409 while the previous reply is pending, 404 unknown chat/session, 400 bad model / empty text |
@@ -1052,7 +1059,9 @@ streams.
   * `Controls` shows pause/step/resume/cancel, **Take control** /
     **Hand back** / **Hand back & resume**, the approval banner with the rule
     and reason, and the instruction box.
-* **Chat panel** (`ChatPanel`, toggled from the sidebar on every page, state in
+* **Chats** (`ChatsPage`): list, conversation and screen over `/api/threads` and the session socket. Only the
+  newest session streams; earlier ones load their events when opened.
+* **Assistant panel** (`ChatPanel`, toggled from the sidebar on every page, state in
   `localStorage`) — a conversation with an Antigravity model through
   `/api/chat`. The chat can answer questions, supervise the running agent, and
   **control computer use directly** on the user's behalf:

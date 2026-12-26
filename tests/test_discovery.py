@@ -95,6 +95,14 @@ def by_id(models: list[DiscoveredModel]) -> dict[str, DiscoveredModel]:
 # -- pure helpers ---------------------------------------------------------------------------
 
 
+def test_gemini_4_models_are_offered_and_ranked():
+    assert is_text_gemini("gemini-4-neon") and is_text_gemini("gemini-helium")  # Helium's id has no version
+    assert not is_text_gemini("gemini-helium-cyber")
+    ids = ["gemini-3.8-flash", "gemini-helium", "gemini-4-neon"]
+    models = [DiscoveredModel(id=i, provider="gemini", label="", available=True, reason="") for i in ids]
+    assert [m.id for m in sorted(models, key=rank)] == ["gemini-4-neon", "gemini-helium", "gemini-3.8-flash"]
+
+
 def test_labels():
     assert claude_label("claude-opus-5-5") == "Claude Opus 5.5"
     assert claude_label("claude-sonnet-5") == "Claude Sonnet 5"

@@ -46,6 +46,9 @@ log = logging.getLogger("computeruse.gemini")
 
 DEVELOPER_API = "https://generativelanguage.googleapis.com/v1beta"
 TOOL_NAME = "computer"
+# Google dropped the version from Helium's id, but the model is widely called "Gemini 4 Helium".
+GEMINI_ALIASES = {"gemini-4-helium": "gemini-helium"}
+_GEMINI_4 = re.compile(r"^gemini-(?:4|helium)")
 RETRYABLE = {408, 429, 500, 502, 503, 504}
 _THINKING_ERROR = re.compile(r"thinking", re.I)
 
@@ -126,6 +129,8 @@ def from_gemini_parts(parts: list[dict[str, Any]]) -> list[dict[str, Any]]:
     blocks: list[dict[str, Any]] = []
     for p in parts:
         if p.get("thought"):
+            if p.get("text"):
+                blocks.append({"type": "thinking", "thinking": p["text"]})  # for people; never sent back
             continue
         sig = p.get("thoughtSignature")
         if "functionCall" in p:
@@ -164,7 +169,10 @@ class GeminiModelClient:
         self.location = location or "global"
         self.route = "api_key" if api_key else "vertex"
         self.max_retries = max_retries
-        self.thinking_level = thinking_level
+        # Thinking counts against maxOutputTokens, and Gemini 4 thinks at length by default: on a step that is one
+        # click, that costs seconds and can use up the whole reply.
+        self.thinking_level = thinking_level or ("low" if _GEMINI_4.match(model) else None)
+        self.share_thoughts = True  # summaries of the reasoning, shown in the timeline
         self._token = token_source or (None if api_key else AdcTokenSource())
         self._http = httpx.AsyncClient(timeout=httpx.Timeout(timeout, connect=20.0), transport=transport)
 
@@ -195,8 +203,9 @@ class GeminiModelClient:
         fn = computer_tool_schema(display_from_tools(tools))
         declaration = {"name": fn["name"], "description": fn["description"], "parameters": fn["input_schema"]}
         generation: dict[str, Any] = {"maxOutputTokens": max_tokens}
-        if self.thinking_level:
-            generation["thinkingConfig"] = {"thinkingLevel": self.thinking_level}
+        if self.share_thoughts or self.thinking_level:
+            generation["thinkingConfig"] = {**({"includeThoughts": True} if self.share_thoughts else {}),
+                                            **({"thinkingLevel": self.thinking_level} if self.thinking_level else {})}
         return {
             "systemInstruction": {"parts": [{"text": system}]},
             "contents": to_gemini_contents(messages),
@@ -222,9 +231,9 @@ class GeminiModelClient:
             if resp.status_code == 200:
                 return self._parse(resp.json(), t0, attempt)
             message = error_message(resp)
-            if resp.status_code == 400 and self.thinking_level and _THINKING_ERROR.search(message):
+            if resp.status_code == 400 and (self.thinking_level or self.share_thoughts) and _THINKING_ERROR.search(message):
                 log.warning("%s: thinking config rejected (%s); disabling", self.model, message[:120])
-                self.thinking_level = None
+                self.thinking_level, self.share_thoughts = None, False
                 continue
             if resp.status_code in RETRYABLE:
                 attempt += 1
@@ -254,6 +263,8 @@ class GeminiModelClient:
         content = from_gemini_parts(parts)
         finish = cand.get("finishReason") or "STOP"
         if not content and finish not in ("STOP", "MAX_TOKENS"):
+            raise ModelError(f"Gemini stopped with finishReason={finish} and no content")
+        if not any(b["type"] != "thinking" for b in content) and finish not in ("STOP", "MAX_TOKENS"):
             raise ModelError(f"Gemini stopped with finishReason={finish} and no content")
         has_tool = any(b["type"] == "tool_use" for b in content)
         stop_reason = "tool_use" if has_tool else ("max_tokens" if finish == "MAX_TOKENS" else "end_turn")
