@@ -50,7 +50,7 @@
   --cu-canvas-dot: color-mix(in srgb, var(--craft-text-faint) 28%, transparent);
 
   /* Layout metrics */
-  --sidebar-w: 236px;
+  --sidebar-w: 44px; /* icons only, like a tool rail */
   --topbar-h: 0px; /* the nav is a sidebar; below 900px it becomes a top bar and this grows */
 
   /* Motion. Hover/colour changes use --ease; anything entering or leaving uses --ease-out (starts
@@ -3630,36 +3630,179 @@ body.flow-dragging .flow-node-head {
   }
 }
 
+/* ---------- workspace frame ---------- */
+
+@media (min-width: 901px) {
+  .sidebar {
+    align-items: center;
+    padding: 6px 0;
+    overflow: visible;
+    z-index: 40;
+  }
+  .brand {
+    padding: 2px 0 8px;
+  }
+  .brand > span:not(.logo),
+  .nav a > span:not(.nav-icon),
+  .sidebar .chat-toggle > span:not(.nav-icon),
+  .settings-toggle > span:not(.nav-icon) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .sidebar .nav a,
+  .sidebar .chat-toggle,
+  .settings-toggle {
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+  }
+  .sidebar .divider {
+    align-self: stretch;
+    margin: 6px 10px;
+  }
+  .settings-panel {
+    bottom: 6px;
+    left: calc(100% + 6px);
+  }
+}
+.settings {
+  position: relative;
+  flex-shrink: 0;
+}
+.settings-toggle {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: var(--craft-radius-sm);
+  cursor: pointer;
+  list-style: none;
+}
+.settings-toggle::-webkit-details-marker {
+  display: none;
+}
+.settings[open] .settings-toggle {
+  background: var(--craft-row-selected);
+}
+@media (hover: hover) and (pointer: fine) {
+  .settings-toggle:hover {
+    background: var(--cu-hover);
+  }
+}
+.settings-panel {
+  position: absolute;
+  width: 248px;
+  padding: 6px 10px 12px;
+  box-shadow: var(--craft-popup-shadow);
+}
+.settings-panel .appearance-box {
+  border-top: 0;
+}
+@media (max-width: 900px) {
+  /* The top bar scrolls sideways, which would clip a popover positioned inside it. */
+  .settings {
+    position: static;
+  }
+  .settings-panel {
+    position: fixed;
+    top: calc(var(--topbar-h) + 6px);
+    right: 6px;
+    z-index: 60;
+  }
+  .settings-panel .appearance-box {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .settings-panel .env {
+    display: flex;
+  }
+}
+
 /* ---------- chats page ---------- */
 
-/* List, conversation, screen. The screen gets what is left, because watching it is the point. */
+/* The list and the conversation are docks; the computer is the canvas between them.
+   Spacing here comes in steps of 4px, and every bar is the kit's options-bar height. */
 .chats {
   flex: none;
   height: calc(100vh - var(--topbar-h));
   display: grid;
-  grid-template: minmax(0, 1fr) / 232px minmax(320px, 420px) minmax(0, 1fr);
+  grid-template: minmax(0, 1fr) / 200px minmax(0, 1fr) 340px;
+  background: var(--craft-canvas);
 }
-.chats-list {
+.chats-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--craft-optionsbar-height);
+  padding: 0 8px 0 12px;
+  border-bottom: 1px solid var(--cu-line);
+  background: var(--cu-chrome);
+}
+.chats-heading {
+  flex: 1;
+  font-weight: 600;
+}
+.chats-list,
+.chats-talk {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 12px 10px;
+  background: var(--cu-chrome);
+}
+.chats-list {
   border-right: 1px solid var(--cu-line);
-  background: var(--cu-card);
+}
+.chats-talk {
+  grid-area: 1 / 3;
+  border-left: 1px solid var(--cu-line);
 }
 .chats-rows {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+.chats-rows > p {
+  padding: 12px;
+}
 .chats-rows .chat-recent-row {
-  padding: 2px;
+  padding: 0 4px 0 0;
   border-bottom: 0;
-  border-radius: var(--craft-radius-sm);
+}
+.chats-rows .chat-recent-row.current {
+  background: var(--craft-row-selected);
 }
 .chats-rows .chat-recent-open {
+  padding: 8px 4px 8px 12px;
   color: inherit;
+}
+.chats-rows .chat-recent-open .dim {
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chats-rows .chat-recent-row .btn {
+  opacity: 0;
+}
+.chats-rows .chat-recent-row:focus-within .btn {
+  opacity: 1;
+}
+@media (hover: hover) and (pointer: fine) {
+  .chats-rows .chat-recent-row:hover {
+    background: var(--cu-hover);
+  }
+  .chats-rows .chat-recent-row:hover .btn {
+    opacity: 1;
+  }
+}
+@media (hover: none) {
+  .chats-rows .chat-recent-row .btn {
+    opacity: 1;
+  }
 }
 .chats-start {
   grid-column: 2 / -1;
@@ -3678,21 +3821,89 @@ body.flow-dragging .flow-node-head {
   border: 1px solid var(--cu-line);
   border-radius: var(--craft-radius);
 }
+.chats .chat-messages {
+  padding: 16px 12px;
+  gap: 16px;
+}
+/* What you wrote is set apart by a quiet fill; what the agent says is plain text on the panel. */
+.chats .msg.user .msg-body {
+  max-width: 88%;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: var(--craft-radius-lg);
+  background: var(--cu-well);
+}
+.chats .msg.assistant {
+  gap: 8px;
+}
+.chats .msg.assistant .msg-body {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  line-height: 1.55;
+}
+.chats .note {
+  margin: 0;
+  padding: 0 0 0 10px;
+  border: 0;
+  border-left: 2px solid var(--cu-line-strong);
+  background: transparent;
+}
+.chats .notice {
+  margin: 8px;
+}
+/* One field that holds the message and what it is sent with. */
+.chats .chat-composer {
+  gap: 0;
+  margin: 8px;
+  padding: 4px;
+  border: 1px solid var(--cu-line-strong);
+  border-radius: var(--craft-radius);
+  background: var(--cu-well);
+}
+.chats .chat-composer:focus-within {
+  border-color: var(--craft-accent);
+}
+.chats .chat-composer .chat-input,
+.chats .chat-composer .select {
+  border-color: transparent;
+  background-color: transparent;
+  box-shadow: none;
+}
 .chats .chat-composer .select {
   width: auto;
-  max-width: 190px;
+  max-width: 124px;
+  height: 24px;
+  padding-left: 6px;
+  color: var(--cu-text-2);
+  text-overflow: ellipsis;
 }
-.chats-talk {
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  border-right: 1px solid var(--cu-line);
+.chats .chat-composer .row {
+  flex-wrap: nowrap;
+  gap: 2px;
+}
+.chats .chat-composer .row > * {
+  min-width: 0;
+}
+.chats .chat-composer .btn.primary {
+  flex-shrink: 0;
+  height: 24px;
+  padding: 0 12px;
+}
+.chats .chat-composer .row .btn:not(.primary) {
+  display: none;
+}
+.chats-start-box .chat-composer {
+  margin: 0;
+}
+.chats-start-box .chat-composer .select {
+  max-width: 240px;
 }
 .chats-talk .approval {
-  border-top: 1px solid var(--cu-line);
   display: flex;
   flex-direction: column;
   gap: 8px;
+  border-top: 1px solid var(--cu-line);
 }
 .chats-ask {
   overflow-wrap: anywhere;
@@ -3710,6 +3921,7 @@ body.flow-dragging .flow-node-head {
   color: inherit;
   font: inherit;
   font-weight: 600;
+  margin-left: -7px;
   text-overflow: ellipsis;
 }
 .chats-title:focus {
@@ -3771,51 +3983,91 @@ body.flow-dragging .flow-node-head {
   color: var(--cu-bad);
 }
 .chats-screen {
+  grid-area: 1 / 2;
+  min-width: 0;
   min-height: 0;
-  overflow-y: auto;
-  background: var(--craft-canvas);
+  display: flex;
+  flex-direction: column;
 }
-.chats-screen .screen-toolbar {
-  position: sticky;
-  top: 0;
-  z-index: 5;
-  background: var(--cu-chrome);
+.chats-computer {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chats-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--cu-text-2);
+}
+.chats-live::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--cu-ok);
+}
+/* Only the next step carries colour. */
+.chats-go {
+  background: var(--craft-primary-bg);
+  border-color: transparent;
+  color: var(--craft-primary-text);
+}
+.chats-stop {
+  color: var(--cu-bad);
+}
+.chats-canvas {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  container: canvas / size;
+}
+/* The whole screen, as large as the canvas allows, with room around it. */
+.chats-canvas .screen {
+  width: min(100cqw - 48px, (100cqh - 48px) * var(--screen-ratio, 1.6));
+  box-shadow: 0 0 0 1px var(--cu-line), var(--craft-popup-shadow);
+}
+.chats-canvas .screen.portrait .screen-inner {
+  max-width: none;
+}
+.chats-canvas .screen:not(:has(img)) {
+  box-shadow: none;
 }
 .chats-phone-keys {
   display: flex;
   justify-content: center;
-  gap: 8px;
-  padding: 8px;
+  gap: 4px;
+  padding: 4px;
+  background: var(--cu-chrome);
 }
-/* Fit the whole screen in view: as wide as the column, and never taller than it. */
-.chats-screen .screen {
-  max-width: calc((100vh - var(--topbar-h) - 48px) * var(--screen-ratio, 1.6));
-  margin: 0 auto;
+.chats-status {
+  flex: none;
+  justify-content: flex-start;
+  gap: 16px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 @container main (max-width: 1100px) {
   .chats {
-    grid-template: minmax(0, 46%) minmax(0, 1fr) / 200px minmax(0, 1fr);
+    grid-template: minmax(0, 54%) minmax(0, 1fr) / 184px minmax(0, 1fr);
   }
-  .chats-list {
+  .chats-list,
+  .chats-start {
     grid-row: 1 / -1;
   }
   .chats-talk {
     grid-area: 2 / 2;
     border-top: 1px solid var(--cu-line);
+    border-left: 0;
   }
-  .chats-screen {
-    grid-area: 1 / 2;
-  }
-  .chats-screen .screen {
-    max-width: calc((46vh - 48px) * var(--screen-ratio, 1.6));
-  }
-  .chats-start {
-    grid-row: 1 / -1;
+  .chats-canvas .screen {
+    width: min(100cqw - 24px, (100cqh - 24px) * var(--screen-ratio, 1.6));
   }
 }
 @container main (max-width: 680px) {
   .chats {
-    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+    grid-template: minmax(0, 44%) minmax(0, 1fr) / minmax(0, 1fr);
   }
   .chats-list,
   .chats-start,

@@ -5,7 +5,7 @@ import { ScreenView } from "../components/ScreenView";
 import { Pill, Spinner, StatusPill, useAsync, useToast } from "../components/ui";
 import { Link, navigate } from "../hooks/useRoute";
 import { useSessionStream, type SessionStream } from "../hooks/useSessionStream";
-import { classNames, fmtDuration, fmtRelative, outcomeLabel, plural } from "../lib/format";
+import { classNames, fmtCost, fmtDuration, fmtRelative, outcomeLabel, plural } from "../lib/format";
 import { Markdown } from "../lib/markdown";
 import { buildTimeline, type Step, type Timeline } from "../lib/timeline";
 import type { Backend, Config, Event, InputAction, Session, Thread, ThreadDetail } from "../types";
@@ -52,10 +52,13 @@ export function ChatsPage({ id }: { id?: string }) {
   return (
     <div className={classNames("chats", id && "is-open")}>
       <aside className="chats-list" aria-label="Your chats">
-        <button type="button" className="craft-btn craft-btn-primary btn primary" onClick={() => navigate("/chats")} id="btn-new-chat">
-          <span className="craft-icon craft-icon-sm" data-craft-icon="plus" aria-hidden="true" />
-          New chat
-        </button>
+        <header className="chats-bar">
+          <span className="chats-heading">Chats</span>
+          <button type="button" className="craft-btn-compact btn sm" onClick={() => navigate("/chats")} id="btn-new-chat">
+            <span className="craft-icon craft-icon-sm" data-craft-icon="plus" aria-hidden="true" />
+            New chat
+          </button>
+        </header>
         <div className="chats-rows">
           {(threads.data ?? []).map((t) => (
             <div key={t.id} className={classNames("chat-recent-row", t.id === id && "current")}>
@@ -280,7 +283,7 @@ function ChatView({ id, config, backends, onChanged }: { id: string; config: Con
   return (
     <>
       <section className="chats-talk" aria-label={thread.title}>
-        <header className="chat-head">
+        <header className="chats-bar">
           <Link to="/chats" className="craft-btn-compact btn ghost sm chats-back">
             ← Chats
           </Link>
@@ -330,7 +333,7 @@ function ChatView({ id, config, backends, onChanged }: { id: string; config: Con
           />
         </Composer>
       </section>
-      <ChatScreen session={session} stream={stream} timeline={timeline} computer={computer} />
+      <ChatScreen session={session} stream={stream} timeline={timeline} computer={computer} model={thread.model} />
     </>
   );
 }
@@ -563,7 +566,7 @@ function useFrameRate(previewAt: number): number {
   return fps;
 }
 
-function ChatScreen({ session, stream, timeline, computer }: { session: Session | null; stream: SessionStream; timeline: Timeline; computer: string }) {
+function ChatScreen({ session, stream, timeline, computer, model }: { session: Session | null; stream: SessionStream; timeline: Timeline; computer: string; model: string }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const fps = useFrameRate(stream.previewAt);
@@ -600,20 +603,18 @@ function ChatScreen({ session, stream, timeline, computer }: { session: Session 
   const src = (active && stream.preview) || timeline.frames[timeline.frames.length - 1]?.url || null;
   const display = session?.display_width && session.display_height ? { width: session.display_width, height: session.display_height } : timeline.display;
   const button = (label: string, tone: "primary" | "secondary" | "danger", onClick: () => void, id: string, disabled = false) => (
-    <button type="button" className={`craft-btn craft-btn-${tone} btn ${tone === "secondary" ? "" : tone}`} onClick={onClick} disabled={busy || disabled} id={id}>
+    <button type="button" className={classNames("craft-btn-compact btn sm", tone === "primary" && "chats-go", tone === "danger" && "chats-stop")} onClick={onClick} disabled={busy || disabled} id={id}>
       {label}
     </button>
   );
   return (
     <section className="chats-screen" aria-label={`Screen of ${computer}`}>
-      <div className="screen-toolbar">
+      <div className="chats-bar">
         <b className="chats-computer">{computer}</b>
         {active && !stream.connected ? (
           <Pill tone="warn">Reconnecting…</Pill>
         ) : active && !paused ? (
-          <Pill tone="live" title="Frames are sent only when the picture changes">
-            Live{fps > 1 ? ` · ${fps} fps` : ""}
-          </Pill>
+          <span className="chats-live">Live</span>
         ) : (
           status && status !== "completed" && !control && <StatusPill status={status} />
         )}
@@ -627,24 +628,34 @@ function ChatScreen({ session, stream, timeline, computer }: { session: Session 
       {control && session.backend.startsWith("android:") && (
         <div className="chats-phone-keys">
           {["Back", "Home", "Recents"].map((key) => (
-            <button key={key} type="button" className="craft-btn craft-btn-secondary btn" onClick={() => onInput({ action: "key", text: key })}>
+            <button key={key} type="button" className="craft-btn-compact btn sm" onClick={() => onInput({ action: "key", text: key })}>
               {key}
             </button>
           ))}
         </div>
       )}
-      <ScreenView
-        display={display}
-        src={src}
-        live={active}
-        step={null}
-        showOverlay={false}
-        control={control}
-        controlPending={held && !paused}
-        onInput={onInput}
-        onReleaseControl={() => run("release_control", true)}
-        placeholder={active ? "Connecting to the computer…" : "The computer's screen appears here when the agent starts."}
-      />
+      <div className="chats-canvas">
+        <ScreenView
+          display={display}
+          src={src}
+          live={active}
+          step={null}
+          showOverlay={false}
+          control={control}
+          controlPending={held && !paused}
+          onInput={onInput}
+          onReleaseControl={() => run("release_control", true)}
+          placeholder={active ? "Connecting to the computer…" : "The computer's screen appears here when the agent starts."}
+        />
+      </div>
+      <footer className="craft-status-bar chats-status">
+        <span>{display ? `${display.width} × ${display.height}` : "No screen yet"}</span>
+        <span title="Frames are sent only when the picture changes">{active && !paused ? `${fps} fps` : ""}</span>
+        <span className="grow" />
+        {session && <span>{plural(session.steps, "step")}</span>}
+        {session?.cost_usd != null && <span title="Cost of this task">{fmtCost(session.cost_usd)}</span>}
+        <span>{model}</span>
+      </footer>
     </section>
   );
 }

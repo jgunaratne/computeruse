@@ -42,7 +42,7 @@ Project-specific semantic values use the `--cu-*` prefix in `web/src/styles.css`
 
 | Token | Value | Purpose |
 |---|---|---|
-| `--sidebar-w` | `236px` | Left chrome navigation dock width on wide viewports |
+| `--sidebar-w` | `44px` | Icon rail on wide viewports; names are in `title` and hidden text, settings open from its foot |
 | `--topbar-h` | `0px` (`52px` at `<= 900px`) | Sticky top offset when the dock collapses into a top bar |
 | `--cu-chrome` / `--cu-page` / `--cu-card` / `--cu-well` | `var(--craft-chrome)` / `var(--craft-dock)` / `var(--craft-card)` / `var(--craft-field)` | Four-step surface hierarchy (rails -> page -> panels -> field wells) |
 | `--cu-text` / `--cu-text-2` / `--cu-text-faint` | `var(--craft-text)` / `var(--craft-text-dim)` / `var(--craft-text-faint)` | Primary copy, AA-compliant secondary copy (`--craft-text-dim`), and placeholder-only faint ink |
@@ -63,6 +63,7 @@ Project-specific semantic values use the `--cu-*` prefix in `web/src/styles.css`
 | Screen / component | Built from | Project class | File |
 |---|---|---|---|
 | App shell & navigation dock | `.craft-app`, `.craft-icon`, `.craft-btn-compact`, `.craft-pro-colon` | `.app`, `.sidebar`, `.nav`, `.appearance-box`, `.env`, `.body` | `web/src/App.tsx` |
+| Chats workspace | `.craft-status-bar`, `.craft-btn-compact`, kit options-bar height | `.chats`, `.chats-bar`, `.chats-canvas`, `.chats-status` | `web/src/pages/ChatsPage.tsx` |
 | Shared status pills, toggles & toasts | `.craft-checkbox`, `.craft-toggle.is-adaptive`, `.craft-check-row`, `.craft-icon-btn`, `.craft-panel` | `.pill`, `.check`, `.toasts`, `.toast` | `web/src/components/ui.tsx` |
 | Sessions list & New Task form | `.craft-panel`, `.craft-tab-strip`, `.craft-tab`, `.craft-btn`, `.craft-btn-primary`, `.craft-btn-secondary`, `.craft-btn-compact`, `.craft-pro-colon` | `.page`, `.card`, `.form-grid`, `.table` | `web/src/pages/SessionsPage.tsx`, `web/src/components/NewSessionForm.tsx`, `web/src/components/ModelSelect.tsx` |
 | Live Session viewer, Screen & Timeline | `.craft-panel`, `.craft-tab-strip`, `.craft-tab`, `.craft-btn`, `.craft-btn-primary`, `.craft-btn-secondary`, `.craft-btn-danger`, `.craft-btn-compact`, `.craft-icon-btn` | `.session-layout`, `.screen-card`, `.screen`, `.controls`, `.timeline`, `.turn`, `.step` | `web/src/pages/SessionPage.tsx`, `web/src/components/ScreenView.tsx`, `web/src/components/Controls.tsx`, `web/src/components/Timeline.tsx` |
@@ -70,6 +71,13 @@ Project-specific semantic values use the `--cu-*` prefix in `web/src/styles.css`
 | Agents (flow editor, canvas & inspector) | `.craft-panel`, `.craft-tab-strip`, `.craft-tab`, `.craft-menu`, `.craft-menu-item`, `.craft-menu-sep`, `.craft-btn`, `.craft-btn-primary`, `.craft-btn-danger`, `.craft-btn-compact`, `.craft-icon-btn`, `.craft-pro-colon` | `.flow-page`, `.flow-toolbar`, `.flow-palette`, `.flow-canvas`, `.flow-node`, `.flow-inspector` | `web/src/pages/AgentsPage.tsx`, `web/src/flow/FlowCanvas.tsx`, `web/src/flow/FlowInspector.tsx` |
 | Schedules & Permissions | `.craft-panel`, `.craft-tab-strip`, `.craft-tab`, `.craft-btn`, `.craft-btn-primary`, `.craft-btn-secondary`, `.craft-btn-compact`, `.craft-icon-btn`, `.craft-pro-colon` | `.schedule-page-wrap`, `.schedule-suggested-card`, `.schedule-row-card`, `.schedule-side-pane`, `.perm-card` | `web/src/pages/SchedulesPage.tsx` |
 | Metrics & Evals | `.craft-panel`, `.craft-btn`, `.craft-btn-primary`, `.craft-btn-compact`, `.craft-check-row`, `.craft-toggle.is-adaptive`, `.craft-pro-colon` | `.stats`, `.stat`, `.bars`, `.trend`, `.table`, `details.suite` | `web/src/pages/MetricsPage.tsx`, `web/src/pages/EvalsPage.tsx` |
+
+## The workspace rule
+
+The computer's screen is the canvas: centred, as large as the space allows, with a neutral surround. Lists and
+conversation are docks at its sides, facts about it (size, frame rate, steps, cost, model) sit in the status bar, and
+tools sit in one options-bar row. Accent blue marks only the current page, focus, and the one next action. Spacing goes
+in steps of 4px.
 
 ## Copy and voice
 
