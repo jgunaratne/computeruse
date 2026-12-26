@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "../api";
 import type { SessionStream } from "../hooks/useSessionStream";
-import { classNames, fmtCost, plural } from "../lib/format";
+import { classNames, errorText, fmtCost, plural } from "../lib/format";
 import type { Step, Timeline } from "../lib/timeline";
 import type { InputAction, Session } from "../types";
 import { ScreenView } from "./ScreenView";
@@ -48,7 +48,7 @@ export function ScreenPane({ session, stream, timeline, computer, model, moment,
       setBusy(true);
       api
         .control(id, command, resume == null ? {} : { resume })
-        .catch((e) => toast(e instanceof Error ? e.message : String(e), "bad"))
+        .catch((e) => toast(errorText(e), "bad"))
         .finally(() => setBusy(false));
     },
     [id, toast],

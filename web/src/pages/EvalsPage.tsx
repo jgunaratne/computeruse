@@ -3,7 +3,7 @@ import { api } from "../api";
 import { ModelSelect, discoverySummary, useModels } from "../components/ModelSelect";
 import { Empty, Pill, Spinner, useAsync, useToast } from "../components/ui";
 import { Link, navigate } from "../hooks/useRoute";
-import { classNames, fmtCost, fmtPct, fmtRelative } from "../lib/format";
+import { classNames, errorText, fmtCost, fmtPct, fmtRelative } from "../lib/format";
 import type { Config, EvalRun, Suite } from "../types";
 
 export function EvalsPage({ runId }: { runId?: string }) {
@@ -129,7 +129,7 @@ function SuiteRow({ suite, config, live, onStarted }: { suite: Suite; config: Co
       onStarted();
       navigate(`/evals/${r.run_id}`);
     } catch (e) {
-      toast(e instanceof Error ? e.message : String(e), "bad");
+      toast(errorText(e), "bad");
     } finally {
       setBusy(false);
     }

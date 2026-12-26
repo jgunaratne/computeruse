@@ -1,0 +1,284 @@
+/* ---------- session page ---------- */
+
+/* Two columns while the content column has room for both the screenshot and a 400px timeline;
+   measured against the column, not the viewport, because the sidebar and chat panel eat into it. */
+.session-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 400px;
+  gap: 18px;
+  align-items: start;
+}
+@container main (max-width: 1040px) {
+  .session-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.session-head {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.session-head .task {
+  font-size: calc(20px * var(--craft-font-scale));
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  max-width: 80ch;
+  overflow-wrap: anywhere; /* tasks can carry long URLs / tokens */
+}
+/* Key/value strip: keys recede, values carry the weight. */
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  color: var(--cu-text-3);
+  font-size: var(--craft-fs-body);
+}
+.meta b {
+  color: var(--cu-text);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.screen {
+  position: relative;
+  width: 100%;
+  background: var(--craft-canvas);
+  overflow: hidden;
+}
+.screen-inner {
+  position: relative;
+  width: 100%;
+  margin: 0 auto;
+}
+/* A phone is taller than it is wide: fit its height instead. */
+.screen.portrait .screen-inner {
+  max-width: calc((100vh - var(--topbar-h) - 120px) * var(--screen-ratio));
+}
+.screen img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  user-select: none;
+}
+.screen svg.overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+/* Operator control: the screen becomes an input surface. */
+.screen.control .screen-inner {
+  cursor: default;
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--craft-accent);
+}
+.screen.control .screen-inner:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--craft-accent), inset 0 0 0 5px rgba(255, 255, 255, 0.25);
+}
+.screen.control-pending .screen-inner {
+  cursor: progress;
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--craft-warning);
+}
+.screen-inner:focus {
+  outline: none;
+}
+.control-banner {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translate(-50%, 0);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--craft-card) 88%, transparent);
+  backdrop-filter: blur(12px) saturate(140%);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
+  border: 1px solid var(--cu-line-strong);
+  color: var(--cu-text-2);
+  font-size: var(--craft-fs-unit);
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: var(--craft-popup-shadow);
+  opacity: 1;
+  transition: opacity var(--t-enter) var(--ease-out), transform var(--t-enter) var(--ease-out);
+}
+[data-craft-bevel="true"] .control-banner {
+  border-radius: 0;
+}
+@starting-style {
+  .control-banner {
+    opacity: 0;
+    transform: translate(-50%, 6px);
+  }
+}
+.control-banner.on {
+  color: var(--cu-text);
+  border-color: var(--craft-accent-border);
+}
+.control-banner .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--craft-accent);
+  animation: pulse 1.4s ease-in-out infinite;
+}
+.control-banner .sep {
+  color: var(--cu-text-3);
+}
+.control-banner kbd {
+  font-family: var(--craft-font-mono);
+  font-size: var(--craft-fs-small);
+  color: var(--cu-text-2);
+  border: 1px solid var(--cu-line-strong);
+  border-bottom-width: 2px;
+  border-radius: var(--craft-radius-sm);
+  padding: 0 5px;
+  line-height: 16px;
+  background: var(--cu-well);
+}
+.control-banner .spinner {
+  width: 12px;
+  height: 12px;
+}
+.control-hint {
+  font-size: var(--craft-fs-unit);
+  color: var(--cu-text-3);
+  line-height: 1.5;
+}
+.control-hint .kbd {
+  margin: 0 1px;
+}
+.screen .placeholder {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--cu-text-3);
+  gap: 8px;
+}
+.screen-caption {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+  pointer-events: none;
+}
+.caption {
+  background: color-mix(in srgb, var(--craft-card) 88%, transparent);
+  backdrop-filter: blur(12px) saturate(140%);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
+  border: 1px solid var(--cu-line-strong);
+  border-radius: var(--craft-radius);
+  padding: 8px 11px;
+  font-size: var(--craft-fs-body);
+  max-width: 70%;
+  line-height: 1.45;
+  box-shadow: var(--craft-popup-shadow);
+  overflow-wrap: anywhere;
+}
+.caption .k {
+  color: var(--cu-text-3);
+  font-size: var(--craft-fs-small);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin-bottom: 2px;
+}
+/* The click target "lands" briefly so the eye finds it on a large screenshot. Kept short: steps
+   are often scrubbed with the keyboard, where motion only reads as lag. */
+.marker-ring {
+  fill: color-mix(in srgb, var(--cu-marker) 20%, transparent);
+  stroke: var(--cu-marker);
+  stroke-width: 2.5;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ring var(--t-enter) var(--ease-out) both;
+}
+@keyframes ring {
+  from {
+    transform: scale(1.4);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+.marker-dot {
+  fill: var(--cu-marker);
+}
+.marker-line {
+  stroke: var(--cu-marker);
+  stroke-width: 3;
+  stroke-dasharray: 8 6;
+  fill: none;
+}
+.marker-label {
+  font-family: var(--craft-font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  fill: rgba(255, 255, 255, 1);
+  paint-order: stroke;
+  stroke: rgba(0, 0, 0, 0.9);
+  stroke-width: 4px;
+}
+.scrubber {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--cu-line);
+}
+.scrubber input[type="range"] {
+  flex: 1;
+  accent-color: var(--craft-accent);
+}
+
+/* ---------- controls ---------- */
+
+.controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--cu-line);
+}
+.approval {
+  padding: 11px 14px;
+  background: var(--cu-warn-soft);
+  border-bottom: 1px solid color-mix(in srgb, var(--cu-warn) 32%, transparent);
+  opacity: 1;
+  transition: opacity var(--t-enter) var(--ease-out), transform var(--t-enter) var(--ease-out);
+}
+@starting-style {
+  .approval {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+.approval .title {
+  color: var(--cu-warn);
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.instruct {
+  display: flex;
+  gap: 8px;
+}
+.manual-pad {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}

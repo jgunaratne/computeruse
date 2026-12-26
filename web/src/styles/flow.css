@@ -1,0 +1,924 @@
+/* ---------- agents (flow editor) ---------- */
+
+/* Full-height editor: toolbar over palette | canvas | inspector. Node cards and wires are laid out in
+   graph coordinates inside .flow-world, which carries the pan/zoom transform; the geometry constants in
+   web/src/flow/graph.ts (header 40px, port rows 24px from 10px below it, width 224px) must match. */
+.flow-page {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: calc(100vh - var(--topbar-h));
+  min-height: 520px;
+  min-width: 0;
+}
+.flow-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  background: var(--cu-chrome);
+  border-bottom: 1px solid var(--cu-line);
+}
+[data-craft-bevel="true"] .flow-toolbar {
+  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.85), inset -1px -1px 0 rgba(0, 0, 0, 0.35), 0 0 0 0 var(--craft-shadow);
+}
+.flow-toolbar-title {
+  font-size: var(--craft-fs-heading);
+  letter-spacing: -0.01em;
+  margin-right: 4px;
+}
+.flow-picker {
+  width: 230px;
+  max-width: 100%;
+}
+.flow-new {
+  position: relative;
+}
+.flow-new-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 40;
+  width: 340px;
+  max-width: calc(100vw - 32px);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.flow-new-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  text-align: left;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: var(--craft-radius-sm);
+  background: transparent;
+  color: var(--cu-text);
+  cursor: pointer;
+  font-size: var(--craft-fs-body);
+}
+[data-craft-pro="true"] .flow-new-item {
+  border-radius: 0;
+  padding: 7px 12px;
+}
+.flow-new-item span {
+  font-size: var(--craft-fs-unit);
+  line-height: 1.4;
+  color: var(--cu-text-3);
+}
+.flow-save {
+  color: var(--cu-text-3);
+}
+.flow-save.error {
+  color: var(--cu-warn);
+}
+.flow-run-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.flow-body {
+  display: grid;
+  grid-template-columns: 204px minmax(0, 1fr) 328px;
+  min-height: 0;
+  min-width: 0;
+}
+
+/* Palette: every item is a drag source (and a button that adds the node at the view centre). */
+.flow-palette {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 12px 10px 24px;
+  overflow-y: auto;
+  background: var(--cu-card);
+  border-right: 1px solid var(--cu-line);
+}
+.flow-palette h3 {
+  margin: 0 4px 6px;
+}
+.flow-palette-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  margin-bottom: 6px;
+  padding: 8px 10px 8px 13px;
+  border: 1px solid var(--cu-line);
+  border-radius: var(--craft-radius-sm);
+  background: var(--cu-well);
+  color: var(--cu-text);
+  text-align: left;
+  cursor: grab;
+  transition: background 0.12s var(--ease), border-color 0.12s var(--ease), transform var(--t-press) var(--ease-out);
+  --node-color: var(--cu-text-3);
+}
+[data-craft-bevel="true"] .flow-palette-item {
+  border-radius: 0;
+  background: var(--cu-card);
+  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.85), inset -1px -1px 0 rgba(0, 0, 0, 0.4), 0 0 0 0 var(--craft-shadow);
+}
+.flow-palette-item::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 3px;
+  border-radius: 0 var(--craft-radius-sm) var(--craft-radius-sm) 0;
+  background: var(--node-color);
+}
+.flow-palette-item:active {
+  transform: scale(0.97);
+}
+.flow-palette-title {
+  font-size: var(--craft-fs-body);
+  font-weight: 600;
+}
+.flow-palette-desc {
+  font-size: var(--craft-fs-unit);
+  line-height: 1.4;
+  color: var(--cu-text-3);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.flow-palette-warn {
+  font-size: var(--craft-fs-small);
+  color: var(--cu-warn);
+}
+
+/* Node colours follow Craft DS layer-swatch roles. */
+.nt-goal,
+.nt-output {
+  --node-color: var(--cu-info);
+}
+.nt-computer {
+  --node-color: var(--cu-node-computer);
+}
+.nt-model {
+  --node-color: var(--cu-node-model);
+}
+.nt-critic {
+  --node-color: var(--cu-node-critic);
+}
+.nt-join {
+  --node-color: var(--cu-node-join);
+}
+.nt-journal {
+  --node-color: var(--cu-node-journal);
+}
+
+/* Canvas */
+.flow-stage {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+.flow-canvas {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  outline: none;
+  touch-action: none;
+  background-color: var(--craft-canvas);
+  background-image: radial-gradient(circle, var(--cu-canvas-dot) 1px, transparent 1.5px);
+}
+.flow-canvas:focus-visible {
+  box-shadow: inset 0 0 0 1.5px var(--craft-accent);
+  border-radius: 0;
+}
+.flow-canvas.connecting {
+  cursor: crosshair;
+}
+body.flow-dragging {
+  user-select: none;
+}
+.flow-world {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
+.flow-wires {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+.flow-wire {
+  fill: none;
+  stroke: var(--wire-color, var(--cu-port-text));
+  stroke-width: 2;
+  opacity: 0.6;
+}
+.flow-wire.t-text,
+.flow-wire-pulse.t-text {
+  --wire-color: var(--cu-port-text);
+}
+.flow-wire.t-screen,
+.flow-wire-pulse.t-screen {
+  --wire-color: var(--cu-port-screen);
+}
+.flow-wire.used {
+  opacity: 0.95;
+}
+.flow-wire.muted,
+.flow-wire.dropped {
+  stroke-dasharray: 4 5;
+  opacity: 0.35;
+}
+.flow-wire.selected {
+  stroke: var(--craft-accent);
+  stroke-width: 3;
+  opacity: 1;
+}
+.flow-wire.ghost {
+  stroke-dasharray: 6 5;
+  opacity: 0.9;
+}
+.flow-wire-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 14;
+  pointer-events: stroke;
+  cursor: pointer;
+}
+.flow-wire-pulse {
+  fill: none;
+  stroke: var(--wire-color);
+  stroke-width: 6;
+  stroke-linecap: round;
+  opacity: 0;
+  animation: wire-pulse 1.2s var(--ease-out);
+}
+@keyframes wire-pulse {
+  from {
+    opacity: 0.9;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+/* Node cards (rendered in graph coordinates: fixed 224px width, 40px header, 24px port rows) */
+.flow-node {
+  position: absolute;
+  border-radius: var(--craft-radius);
+  background: var(--craft-card);
+  border: 1px solid var(--craft-card-border);
+  box-shadow: var(--craft-popup-shadow);
+  color: var(--craft-text);
+  user-select: none;
+  --node-color: var(--cu-text-3);
+}
+[data-craft-pro="true"] .flow-node {
+  border-radius: var(--craft-radius-sm);
+  border-color: var(--craft-field-border);
+}
+[data-craft-bevel="true"] .flow-node {
+  border-radius: 0;
+  border-color: var(--craft-field-border);
+  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.9), inset -1px -1px 0 rgba(0, 0, 0, 0.45), var(--craft-popup-shadow);
+}
+.flow-node::before {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  top: 0;
+  height: 2px;
+  border-radius: 0 0 var(--craft-radius-sm) var(--craft-radius-sm);
+  background: var(--node-color);
+}
+[data-craft-pro="true"] .flow-node::before {
+  left: 0;
+  right: 0;
+  border-radius: 0;
+}
+.flow-node.selected {
+  border-color: var(--craft-accent);
+  box-shadow: 0 0 0 2px var(--craft-accent), var(--craft-popup-shadow);
+}
+.flow-node.st-running {
+  border-color: var(--cu-ok);
+  box-shadow: 0 0 0 1.5px var(--cu-ok), var(--craft-popup-shadow);
+}
+.flow-node.st-error {
+  border-color: var(--cu-bad);
+  box-shadow: 0 0 0 1.5px var(--cu-bad), var(--craft-popup-shadow);
+}
+.flow-node.selected.st-running,
+.flow-node.selected.st-error {
+  border-color: var(--craft-accent);
+  box-shadow: 0 0 0 2px var(--craft-accent), var(--craft-popup-shadow);
+}
+.flow-node.st-muted {
+  opacity: 0.48;
+}
+.flow-node.nt-note {
+  background: var(--cu-note-surface);
+}
+.flow-node-pulse {
+  position: absolute;
+  inset: -4px;
+  border-radius: var(--craft-radius-lg);
+  box-shadow: 0 0 0 2px var(--node-color), 0 0 0 0 var(--craft-shadow);
+  opacity: 0;
+  pointer-events: none;
+  animation: node-pulse 700ms var(--ease-out);
+}
+@keyframes node-pulse {
+  from {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.03);
+  }
+}
+.flow-node-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px 0 12px;
+  border-bottom: 1px solid var(--cu-line);
+  background: var(--craft-tab-strip);
+  cursor: grab;
+}
+[data-craft-pro="false"] .flow-node-head {
+  background: transparent;
+}
+body.flow-dragging .flow-node-head {
+  cursor: grabbing;
+}
+.flow-node-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.flow-mute {
+  flex-shrink: 0;
+  width: 22px;
+  height: 20px;
+  border: 1px solid var(--craft-field-border);
+  border-radius: var(--craft-radius-sm);
+  background: var(--craft-field);
+  color: var(--cu-text-3);
+  font-family: var(--craft-font-sans);
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.12s var(--ease), color 0.12s var(--ease);
+}
+[data-craft-bevel="true"] .flow-mute {
+  border-radius: 0;
+}
+.flow-mute.on {
+  background: var(--craft-danger);
+  border-color: var(--craft-danger);
+  color: rgba(255, 255, 255, 1);
+}
+.flow-status-dot {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--cu-fill-2);
+}
+.flow-status-dot.st-waiting {
+  background: var(--cu-warn);
+}
+.flow-status-dot.st-running {
+  background: var(--cu-ok);
+  animation: pulse 1.4s ease-in-out infinite;
+}
+.flow-status-dot.st-done {
+  background: var(--cu-ok);
+}
+.flow-status-dot.st-stopped {
+  background: var(--cu-warn);
+}
+.flow-status-dot.st-error {
+  background: var(--cu-bad);
+}
+.flow-status-dot.st-muted {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--craft-text-faint);
+}
+
+/* Ports: dots sit on the card's edges; filled = starts work, hollow = latched context. */
+.flow-ports {
+  display: flex;
+  justify-content: space-between;
+}
+.flow-ports-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.flow-port-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 24px;
+  font-size: 11.5px;
+  color: var(--cu-text-2);
+  white-space: nowrap;
+}
+.flow-port-row.in {
+  padding-left: 14px;
+}
+.flow-port-row.out {
+  flex-direction: row-reverse;
+  padding-right: 14px;
+}
+.flow-port {
+  position: absolute;
+  top: 6px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--port-color);
+  box-shadow: 0 0 0 2px var(--craft-card);
+  cursor: crosshair;
+  transition: transform 120ms var(--ease-out), opacity 120ms var(--ease);
+  --port-color: var(--cu-port-text);
+}
+.flow-port-row.in .flow-port {
+  left: -6px;
+}
+.flow-port-row.out .flow-port {
+  right: -6px;
+}
+.flow-port.t-screen {
+  --port-color: var(--cu-port-screen);
+}
+.flow-port.latch {
+  background: var(--craft-card);
+  box-shadow: inset 0 0 0 2px var(--port-color), 0 0 0 2px var(--craft-card);
+}
+.flow-legend .flow-port,
+.flow-port-list .flow-port {
+  position: static;
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  vertical-align: -1px;
+  box-shadow: none;
+  cursor: default;
+}
+.flow-legend .flow-port.latch,
+.flow-port-list .flow-port.latch {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--port-color), 0 0 0 0 var(--craft-shadow);
+}
+/* While a wire is being dragged, only the ports it could land on stay lit (the legend's dots are left alone). */
+.flow-canvas.connecting .flow-port[data-node] {
+  opacity: 0.2;
+}
+.flow-canvas[data-connect-dir="out"][data-connect-type="text"] .flow-port[data-dir="in"][data-type="text"],
+.flow-canvas[data-connect-dir="out"][data-connect-type="screen"] .flow-port[data-dir="in"][data-type="screen"],
+.flow-canvas[data-connect-dir="in"][data-connect-type="text"] .flow-port[data-dir="out"][data-type="text"],
+.flow-canvas[data-connect-dir="in"][data-connect-type="screen"] .flow-port[data-dir="out"][data-type="screen"] {
+  opacity: 1;
+  transform: scale(1.35);
+}
+
+.flow-node-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 12px 11px;
+}
+.flow-node-text {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--cu-text-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.flow-node-text.note-text {
+  color: var(--cu-text);
+  font-size: 12.5px;
+}
+.flow-node-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  color: var(--cu-text-3);
+}
+.flow-node-detail {
+  font-family: var(--craft-font-mono);
+  font-size: 10.5px;
+  color: var(--cu-text-3);
+}
+.flow-node-error {
+  padding: 5px 8px;
+  border-radius: var(--craft-radius-sm);
+  background: var(--cu-bad-soft);
+  color: var(--cu-bad);
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+}
+.clamp-2,
+.clamp-3,
+.clamp-4,
+.clamp-6 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.clamp-2 {
+  -webkit-line-clamp: 2;
+}
+.clamp-3 {
+  -webkit-line-clamp: 3;
+}
+.clamp-4 {
+  -webkit-line-clamp: 4;
+}
+.clamp-6 {
+  -webkit-line-clamp: 6;
+}
+.flow-thumb {
+  display: block;
+  overflow: hidden;
+  border-radius: var(--craft-radius-sm);
+  background: var(--craft-canvas);
+  border: 1px solid var(--cu-line);
+  line-height: 0;
+}
+.flow-thumb img {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  object-position: top;
+}
+.flow-thumb.large img {
+  aspect-ratio: auto;
+  object-fit: contain;
+}
+.flow-link {
+  color: var(--cu-info);
+  font-size: 11.5px;
+}
+.flow-verdict {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  margin-left: 6px;
+  padding: 0 7px;
+  border-radius: var(--craft-radius-sm);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+[data-craft-round-chips="true"] .flow-verdict {
+  border-radius: 999px;
+}
+[data-craft-bevel="true"] .flow-verdict {
+  border-radius: 0;
+}
+.flow-verdict.pass {
+  background: var(--cu-ok-soft);
+  color: var(--cu-ok);
+}
+.flow-verdict.revise {
+  background: var(--cu-warn-soft);
+  color: var(--cu-warn);
+}
+.flow-verdict.max_rounds {
+  background: var(--cu-bad-soft);
+  color: var(--cu-bad);
+}
+
+/* Canvas overlays */
+.flow-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  gap: 6px;
+  text-align: center;
+  color: var(--cu-text-3);
+  pointer-events: none;
+}
+.flow-empty strong {
+  color: var(--cu-text-2);
+  font-size: var(--craft-fs-heading);
+}
+.flow-overlay {
+  position: absolute;
+  z-index: 5;
+}
+/* Zoom controls bottom-left (.craft-panel overridden to horizontal row), legend bottom-right. */
+.flow-zoom {
+  left: 12px;
+  bottom: 12px;
+  flex-direction: row;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  box-shadow: var(--craft-popup-shadow);
+}
+.flow-zoom-level {
+  min-width: 52px;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+}
+.flow-legend {
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  gap: 12px;
+  padding: 5px 11px;
+  border-radius: var(--craft-radius);
+  background: color-mix(in srgb, var(--craft-card) 90%, transparent);
+  border: 1px solid var(--cu-line);
+  font-size: var(--craft-fs-small);
+  color: var(--cu-text-2);
+  pointer-events: none;
+}
+[data-craft-round-chips="true"] .flow-legend {
+  border-radius: 999px;
+}
+[data-craft-bevel="true"] .flow-legend {
+  border-radius: 0;
+}
+.flow-clear-run {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 5;
+}
+.flow-menu {
+  position: fixed;
+  z-index: 60;
+  min-width: 180px;
+}
+.flow-menu-btn {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+.flow-menu-btn.danger {
+  color: var(--cu-bad);
+}
+.flow-menu-head {
+  padding: 5px 10px 4px;
+  font-size: var(--craft-fs-small);
+  font-weight: 600;
+  color: var(--cu-text-3);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  max-width: 240px;
+}
+
+/* Inspector */
+.flow-inspector {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--cu-card);
+  border-left: 1px solid var(--cu-line);
+}
+.flow-tabs {
+  align-self: flex-start;
+  margin: 10px 14px 0;
+}
+.flow-inspector-body {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 14px 28px;
+}
+.flow-inspector-body h3 {
+  margin-bottom: 4px;
+}
+.flow-port-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 9px 11px;
+  border-radius: var(--craft-radius-sm);
+  background: var(--cu-well);
+  border: 1px solid var(--cu-line);
+}
+.flow-signal summary {
+  cursor: pointer;
+  font-size: var(--craft-fs-body);
+}
+.flow-signal pre {
+  max-height: 260px;
+  overflow: auto;
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  border-radius: var(--craft-radius-sm);
+  background: var(--cu-well);
+  border: 1px solid var(--cu-line);
+  color: var(--cu-text-2);
+  font-family: var(--craft-font-mono);
+  font-size: var(--craft-fs-unit);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.flow-help p {
+  line-height: 1.5;
+}
+.flow-log {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px 10px 24px;
+  font-size: var(--craft-fs-unit);
+}
+.flow-log > .small {
+  padding: 8px 6px;
+}
+.flow-log-row {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 8px;
+  padding: 6px;
+  border-bottom: 1px solid var(--cu-line);
+}
+.flow-log-row.run {
+  color: var(--cu-text);
+}
+.flow-log-row.bad {
+  color: var(--cu-bad);
+}
+.flow-log-row.drop {
+  color: var(--cu-warn);
+}
+.flow-log-row.dropped {
+  opacity: 0.6;
+}
+.flow-log-time {
+  padding-top: 1px;
+  color: var(--cu-text-3);
+  font-size: var(--craft-fs-small);
+}
+.flow-log-node {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--cu-text);
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.flow-log-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin-top: 2px;
+  color: var(--cu-text-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Start screen (.flow-template composes with .craft-panel) */
+.flow-templates {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 14px;
+}
+.flow-template {
+  gap: 8px;
+  padding: 18px 20px;
+  color: var(--cu-text);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.12s var(--ease), border-color 0.12s var(--ease), transform var(--t-press) var(--ease-out);
+}
+.flow-template:active:not(:disabled) {
+  transform: scale(0.98);
+}
+.flow-template.blank {
+  background: transparent;
+  border-style: dashed;
+  border-color: var(--cu-line-strong);
+}
+.flow-template-name {
+  font-size: var(--craft-fs-heading);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.flow-template-desc {
+  font-size: var(--craft-fs-body);
+  line-height: 1.5;
+  color: var(--cu-text-2);
+}
+.flow-template-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: auto;
+}
+.tag.warn {
+  color: var(--cu-warn);
+  background: var(--cu-warn-soft);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .flow-palette-item:hover {
+    background: var(--cu-hover);
+    border-color: var(--cu-line-strong);
+  }
+  .flow-new-item:hover {
+    background: var(--cu-hover);
+  }
+  [data-craft-pro="true"] .flow-new-item:hover {
+    background: var(--craft-accent);
+    color: rgba(255, 255, 255, 1);
+  }
+  [data-craft-pro="true"] .flow-new-item:hover span {
+    color: rgba(255, 255, 255, 0.85);
+  }
+  [data-craft-pro="true"] .flow-menu-btn.danger:hover {
+    color: rgba(255, 255, 255, 1);
+  }
+  .flow-mute:hover:not(.on) {
+    background: var(--cu-hover);
+    color: var(--cu-text);
+  }
+  .flow-port:hover {
+    transform: scale(1.3);
+  }
+  .flow-wire-hit:hover + .flow-wire {
+    opacity: 1;
+    stroke-width: 3;
+  }
+  .flow-log-node:hover {
+    color: var(--craft-accent);
+  }
+  .flow-link:hover {
+    text-decoration: underline;
+  }
+  .flow-template:hover:not(:disabled) {
+    background-color: var(--cu-hover);
+    border-color: var(--craft-accent-border);
+  }
+}
+
+/* The editor needs room: narrower content columns tighten the side panels, then stack them. */
+@container main (max-width: 1440px) {
+  .flow-body {
+    grid-template-columns: 168px minmax(0, 1fr) 288px;
+  }
+  .flow-palette-desc {
+    -webkit-line-clamp: 1;
+  }
+}
+@container main (max-width: 900px) {
+  .flow-page {
+    height: auto;
+  }
+  .flow-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 60vh auto;
+  }
+  .flow-palette {
+    flex-direction: row;
+    overflow-x: auto;
+    overflow-y: hidden;
+    border-right: 0;
+    border-bottom: 1px solid var(--cu-line);
+    padding: 10px 10px 12px;
+  }
+  .flow-palette section {
+    display: flex;
+    gap: 6px;
+    align-items: flex-start;
+  }
+  .flow-palette h3 {
+    display: none;
+  }
+  .flow-palette-item {
+    width: 168px;
+    flex-shrink: 0;
+    margin-bottom: 0;
+  }
+  .flow-inspector {
+    border-left: 0;
+    border-top: 1px solid var(--cu-line);
+    max-height: 70vh;
+  }
+  .flow-picker {
+    width: 100%;
+    order: 10;
+  }
+}

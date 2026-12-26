@@ -5,7 +5,7 @@ import { NewSessionForm } from "../components/NewSessionForm";
 import { CheckToggle, Spinner, useAsync, useToast } from "../components/ui";
 import { Workspace } from "../components/Workspace";
 import { Link, navigate } from "../hooks/useRoute";
-import { classNames, fmtRelative, outcomeLabel, statusLabel, statusTone } from "../lib/format";
+import { classNames, errorText, fmtRelative, outcomeLabel, statusLabel, statusTone } from "../lib/format";
 import type { Session } from "../types";
 import { SessionPage } from "./SessionPage";
 
@@ -82,7 +82,7 @@ export function SessionsPage({ id }: { id?: string }) {
       });
       navigate(`/sessions/${s.id}?control=1`);
     } catch (err) {
-      toast(err instanceof Error ? err.message : String(err), "bad");
+      toast(errorText(err), "bad");
     } finally {
       setManualBusy(false);
     }

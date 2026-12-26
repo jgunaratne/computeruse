@@ -4,6 +4,7 @@ import { MAX_STEPS_CAP } from "../lib/limits";
 import type { Timeline } from "../lib/timeline";
 import type { InputAction, Session } from "../types";
 import { useToast } from "./ui";
+import { errorText } from "../lib/format";
 
 export interface ControlsProps {
   session: Session;
@@ -32,7 +33,7 @@ export function Controls({ session, timeline, control, controlPending, sendInput
     try {
       await fn();
     } catch (e) {
-      toast(e instanceof Error ? e.message : String(e), "bad");
+      toast(errorText(e), "bad");
     } finally {
       setBusy(null);
     }
@@ -126,7 +127,7 @@ export function Approval({ sessionId, approval }: { sessionId: string; approval:
     setBusy(true);
     api
       .control(sessionId, command, { approval_id: approval.approval_id })
-      .catch((e) => toast(e instanceof Error ? e.message : String(e), "bad"))
+      .catch((e) => toast(errorText(e), "bad"))
       .finally(() => setBusy(false));
   };
   return (

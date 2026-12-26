@@ -6,7 +6,7 @@ import { TimelineView } from "../components/Timeline";
 import { Spinner, VerdictPill, useNow, useToast } from "../components/ui";
 import { Link } from "../hooks/useRoute";
 import { useSessionStream } from "../hooks/useSessionStream";
-import { classNames, fmtDuration, plural } from "../lib/format";
+import { classNames, errorText, fmtDuration, plural } from "../lib/format";
 import { buildTimeline } from "../lib/timeline";
 
 /** One session inside the Sessions workspace: the screen, and beside it what happened. */
@@ -73,7 +73,7 @@ export function SessionPage({ id, computers }: { id: string; computers: Map<stri
     const url = new URL(location.href);
     url.searchParams.delete("control");
     history.replaceState(null, "", url);
-    api.control(id, "take_control").catch((e) => toast(e instanceof Error ? e.message : String(e), "bad"));
+    api.control(id, "take_control").catch((e) => toast(errorText(e), "bad"));
   }, [session, paused, controlHeld, id, toast]);
 
   if (!session) {

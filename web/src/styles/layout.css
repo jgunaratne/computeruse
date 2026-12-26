@@ -1,0 +1,371 @@
+/* ---------- layout ---------- */
+
+/* Shell: a fixed-width rail on the left, the page (and, when open, the chat panel) on the right.
+   Below 900px the rail turns into a top bar — same markup, same order. */
+.app {
+  min-height: 100%;
+  max-width: 100%;
+  display: flex;
+  align-items: stretch;
+}
+.sidebar {
+  position: sticky;
+  top: 0;
+  align-self: flex-start;
+  z-index: 20;
+  flex: 0 0 var(--sidebar-w);
+  width: var(--sidebar-w);
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 12px;
+  background: var(--cu-chrome);
+  border-right: 1px solid var(--cu-line);
+  overflow-y: auto;
+}
+[data-craft-bevel="true"] .sidebar {
+  box-shadow: inset -1px 0 0 rgba(0, 0, 0, 0.35), 0 0 0 0 var(--craft-shadow);
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 2px 6px 12px;
+  font-size: calc(14.5px * var(--craft-font-scale));
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+.brand .logo {
+  width: 26px;
+  height: 26px;
+  border-radius: var(--craft-radius);
+  background: var(--craft-primary-bg);
+  color: var(--craft-primary-text);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+[data-craft-pro="true"] .brand .logo {
+  border-radius: var(--craft-radius-sm);
+}
+[data-craft-bevel="true"] .brand .logo {
+  border-radius: 0;
+  border: 1px solid var(--craft-field-border);
+}
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.nav a,
+.sidebar .chat-toggle {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--craft-radius-sm);
+  color: var(--cu-text-2);
+  font-size: var(--craft-fs-body);
+  font-weight: 500;
+  border: 1px solid transparent;
+  background: transparent;
+  cursor: pointer;
+  transition: background 0.12s var(--ease), color 0.12s var(--ease), border-color 0.12s var(--ease);
+}
+[data-craft-pro="true"] .nav a,
+[data-craft-pro="true"] .sidebar .chat-toggle {
+  height: 28px;
+}
+[data-craft-bevel="true"] .nav a,
+[data-craft-bevel="true"] .sidebar .chat-toggle {
+  border-radius: 0;
+}
+.nav-icon {
+  color: var(--cu-text-3);
+  transition: color 0.12s var(--ease);
+}
+@media (hover: hover) and (pointer: fine) {
+  .nav a:hover,
+  .sidebar .chat-toggle:hover:not(.toggled) {
+    color: var(--cu-text);
+    background: var(--cu-hover);
+  }
+  .nav a:hover .nav-icon,
+  .sidebar .chat-toggle:hover:not(.toggled) .nav-icon {
+    color: var(--cu-text);
+  }
+}
+/* Active nav row: Studio uses accent-soft + accent border; Pro uses row-selected + left accent bar; Classic uses sunken bevel. */
+.nav a.active {
+  color: var(--cu-text);
+  background: var(--craft-accent-soft);
+  border-color: var(--craft-accent-border);
+}
+[data-craft-pro="true"] .nav a.active {
+  background: var(--craft-row-selected);
+  border-color: transparent;
+}
+[data-craft-pro="true"] .nav a.active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 4px;
+  bottom: 4px;
+  width: 2px;
+  background: var(--craft-accent);
+}
+[data-craft-bevel="true"] .nav a.active {
+  background: var(--craft-pressed);
+  border-color: var(--craft-field-border);
+  box-shadow: inset 1px 1px 0 rgba(0, 0, 0, 0.45), inset -1px -1px 0 rgba(255, 255, 255, 0.9), 0 0 0 0 var(--craft-shadow);
+}
+.nav a.active .nav-icon {
+  color: var(--craft-accent);
+}
+[data-craft-dark="false"] .nav a.active .nav-icon {
+  color: var(--cu-accent-text);
+}
+.sidebar .divider {
+  height: 1px;
+  margin: 8px 4px;
+  background: var(--cu-line);
+}
+.sidebar .chat-toggle {
+  width: 100%;
+  justify-content: flex-start;
+}
+.sidebar .chat-toggle.toggled {
+  color: var(--cu-accent-text);
+  background: var(--craft-accent-soft);
+  border-color: var(--craft-accent-border);
+}
+.sidebar .chat-toggle.toggled .nav-icon {
+  color: var(--cu-accent-text);
+}
+.sidebar .spacer {
+  flex: 1;
+}
+
+/* Sidebar Appearance Switcher (14 themes across 3 grammars + 4 UI font scales) */
+.appearance-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 6px 4px;
+  border-top: 1px solid var(--cu-line);
+}
+.appearance-row {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+}
+.appearance-label {
+  font-size: var(--craft-fs-unit);
+  color: var(--cu-text-2);
+  user-select: none;
+}
+.appearance-select {
+  width: 100%;
+  min-width: 0;
+}
+.font-scale-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 3px;
+}
+.font-scale-btn {
+  padding: 0 4px;
+  min-width: 0;
+}
+
+/* Environment footer: what the server can drive, which model answers, where the API lives. */
+.env {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+  margin-top: 6px;
+  padding: 10px 6px 2px;
+  border-top: 1px solid var(--cu-line);
+  color: var(--cu-text-3);
+  font-size: var(--craft-fs-unit);
+  line-height: 1.4;
+  min-width: 0;
+  max-width: 100%;
+}
+.env .computers {
+  overflow-wrap: anywhere;
+}
+.env .pill {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 20px;
+}
+.env a.dim {
+  transition: color 0.15s var(--ease);
+}
+@media (hover: hover) and (pointer: fine) {
+  .env a.dim:hover {
+    color: var(--cu-text);
+  }
+}
+
+/* Narrow screens: the rail becomes a top bar that scrolls sideways, so every control stays
+   reachable rather than clipping off the edge. */
+@media (max-width: 900px) {
+  :root {
+    --topbar-h: 52px;
+  }
+  .app {
+    flex-direction: column;
+  }
+  .sidebar {
+    flex: none;
+    align-self: stretch;
+    flex-direction: row;
+    align-items: center;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    height: var(--topbar-h);
+    gap: 5px;
+    padding: 0 8px;
+    border-right: 0;
+    border-bottom: 1px solid var(--cu-line);
+    background: var(--cu-chrome);
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+  }
+  .brand {
+    padding: 0 4px 0 0;
+    flex-shrink: 0;
+  }
+  .brand .logo {
+    width: 24px;
+    height: 24px;
+  }
+  .nav {
+    flex-direction: row;
+    flex-shrink: 0;
+  }
+  .nav a,
+  .sidebar .chat-toggle {
+    height: 28px;
+    padding: 0 7px;
+    gap: 5px;
+    white-space: nowrap;
+  }
+  .nav a .nav-icon {
+    display: none;
+  }
+  .sidebar .divider {
+    display: none;
+  }
+  .sidebar .chat-toggle {
+    order: 10; /* last, where the panel it opens appears */
+    width: auto;
+    flex-shrink: 0;
+  }
+  .appearance-box {
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    padding: 0;
+    border-top: 0;
+    flex-shrink: 0;
+  }
+  .appearance-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .appearance-row + .appearance-row,
+  .appearance-label {
+    display: none;
+  }
+  .appearance-select {
+    width: 108px;
+  }
+  .env {
+    display: none;
+  }
+}
+
+.page {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  padding: 20px 20px 64px;
+  flex: 1;
+}
+.page.wide {
+  max-width: 1800px;
+}
+@media (max-width: 900px) {
+  .page {
+    padding: 20px 20px 56px;
+  }
+  h1 {
+    font-size: calc(22px * var(--craft-font-scale));
+  }
+}
+/* Pages open with the same bar as the workspaces: the name, what it is for, and its tools. */
+.page-head {
+  min-height: var(--craft-optionsbar-height);
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--cu-line);
+  background: var(--cu-chrome);
+  display: flex;
+  flex-wrap: wrap; /* the action drops under the title when there is no room beside it */
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin: -20px -20px 20px;
+}
+.page-head > :first-child {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+}
+.page-head h1 {
+  font-size: var(--craft-fs-heading);
+  letter-spacing: 0;
+}
+.page-head .sub {
+  color: var(--cu-text-2);
+  font-size: var(--craft-fs-body);
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.row.wrap {
+  flex-wrap: wrap;
+}
+.grow {
+  flex: 1;
+}
+.muted {
+  color: var(--cu-text-2);
+}
+.dim {
+  color: var(--cu-text-3);
+}
+.small {
+  font-size: var(--craft-fs-unit);
+}
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}

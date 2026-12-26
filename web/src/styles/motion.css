@@ -1,0 +1,68 @@
+/* ---------- reduced motion ---------- */
+
+/* Gentler, not zero: opacity/colour changes stay (they aid comprehension), movement goes. */
+@keyframes pulse-opacity {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  @starting-style {
+    .control-banner {
+      transform: translate(-50%, 0);
+    }
+    .approval,
+    .turn-text,
+    .step,
+    .note,
+    .ended,
+    .toast,
+    .chat-panel,
+    .schedule-side-pane,
+    .msg .msg-body,
+    .msg .msg-error {
+      transform: none;
+    }
+  }
+  .toast.leaving {
+    transform: translateY(0);
+  }
+  .pill.live::before,
+  .control-banner .dot {
+    animation-name: pulse-opacity;
+  }
+  .marker-ring {
+    animation-name: fade;
+  }
+  details.suite > summary::before {
+    transition: none;
+  }
+  .flow-node-pulse {
+    animation-name: fade-out;
+  }
+  .flow-status-dot.st-running {
+    animation-name: pulse-opacity;
+  }
+  .flow-port,
+  .flow-canvas.connecting .flow-port {
+    transform: none !important;
+  }
+  .flow-palette-item:active,
+  .flow-template:active:not(:disabled),
+  .schedule-day-pill:active,
+  .perm-prompt-chip:active {
+    transform: none;
+  }
+}
+@keyframes fade-out {
+  from {
+    opacity: 0.9;
+  }
+  to {
+    opacity: 0;
+  }
+}

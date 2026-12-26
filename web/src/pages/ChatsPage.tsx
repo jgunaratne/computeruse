@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api } from "../api";
 import { ComputerPicker } from "../components/ComputerPicker";
 import { Approval } from "../components/Controls";
@@ -9,7 +9,7 @@ import { Spinner, useAsync, useToast } from "../components/ui";
 import { Workspace } from "../components/Workspace";
 import { Link, navigate } from "../hooks/useRoute";
 import { useSessionStream } from "../hooks/useSessionStream";
-import { classNames, fmtDuration, fmtRelative, outcomeLabel, plural } from "../lib/format";
+import { classNames, errorText, fmtDuration, fmtRelative, outcomeLabel, plural } from "../lib/format";
 import { Markdown } from "../lib/markdown";
 import { buildTimeline, type Step, type Timeline } from "../lib/timeline";
 import type { Backend, Config, Event, Session, Thread, ThreadDetail } from "../types";
@@ -30,7 +30,6 @@ const store = (key: string, value: string) => {
     /* private mode */
   }
 };
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** Chats with the agent: the list, the conversation, and the computer it is working on. */
 export function ChatsPage({ id }: { id?: string }) {
@@ -49,7 +48,7 @@ export function ChatsPage({ id }: { id?: string }) {
       if (t.id === id) navigate("/chats");
       void threads.reload();
     } catch (e) {
-      toast(message(e), "bad");
+      toast(errorText(e), "bad");
     }
   };
 
@@ -180,7 +179,7 @@ function NewChat({ config, backends, onCreated }: { config: Config; backends: Ba
       navigate(`/chats/${t.id}`);
       return true;
     } catch (e) {
-      toast(message(e), "bad");
+      toast(errorText(e), "bad");
       return false;
     }
   };
@@ -242,7 +241,7 @@ function ChatView({ id, config, backends, onChanged }: { id: string; config: Con
       if (body.model) store(LAST_MODEL, body.model);
       onChanged();
     } catch (e) {
-      toast(message(e), "bad");
+      toast(errorText(e), "bad");
     }
   };
   const send = async (text: string) => {
@@ -253,7 +252,7 @@ function ChatView({ id, config, backends, onChanged }: { id: string; config: Con
       onChanged();
       return true;
     } catch (e) {
-      toast(message(e), "bad");
+      toast(errorText(e), "bad");
       return false;
     }
   };
@@ -352,7 +351,7 @@ function Title({ value, onChange }: { value: string; onChange: (title: string) =
 function Memory({ thread, onChange }: { thread: ThreadDetail; onChange: (t: Thread) => void }) {
   const toast = useToast();
   const [text, setText] = useState("");
-  const run = (p: Promise<Thread>) => p.then(onChange).catch((e) => toast(message(e), "bad"));
+  const run = (p: Promise<Thread>) => p.then(onChange).catch((e) => toast(errorText(e), "bad"));
   return (
     <div className="chats-memory">
       <p className="small muted">The agent keeps these in mind for every message in this chat. Other chats can't see them.</p>
@@ -382,7 +381,7 @@ function Memory({ thread, onChange }: { thread: ThreadDetail; onChange: (t: Thre
 }
 
 /** An earlier message: its steps are fetched only when someone opens them. */
-function PastExchange({ session }: { session: Session }) {
+const PastExchange = memo(function PastExchange({ session }: { session: Session }) {
   const [events, setEvents] = useState<Event[] | null>(null);
   const timeline = useMemo(() => (events ? buildTimeline(events) : null), [events]);
   return (
@@ -394,7 +393,7 @@ function PastExchange({ session }: { session: Session }) {
       }}
     />
   );
-}
+});
 
 function Exchange({ session, timeline, loading, onOpen }: { session: Session; timeline: Timeline | null; loading?: boolean; onOpen?: () => void }) {
   const finalText = session.metadata.final_text;
@@ -445,8 +444,8 @@ const UserBubble = ({ text }: { text: string }) => (
   </div>
 );
 
-/** What the agent thought, said and did, in order. */
-function Activity({ timeline, live, skip }: { timeline: Timeline; live?: boolean; skip?: string }) {
+/** What the agent thought, said and did, in order. Memoised, so a live frame does not redraw every step. */
+const Activity = memo(function Activity({ timeline, live, skip }: { timeline: Timeline; live?: boolean; skip?: string }) {
   const lastTurn = [...timeline.items].reverse().find((i) => i.kind === "turn");
   return (
     <div className="chats-activity">
@@ -485,7 +484,7 @@ function Activity({ timeline, live, skip }: { timeline: Timeline; live?: boolean
       })}
     </div>
   );
-}
+});
 
 function StepLine({ step }: { step: Step }) {
   const ex = step.executed;

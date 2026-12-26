@@ -1,0 +1,124 @@
+/* ---------- sessions ---------- */
+
+.sessions-filter {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--cu-line);
+}
+.sessions-filter .select {
+  flex: 1;
+  height: 24px;
+}
+.status-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: 50%;
+  vertical-align: 1px;
+  background: var(--cu-text-faint);
+}
+.status-dot.ok {
+  background: var(--cu-ok);
+}
+.status-dot.live {
+  background: var(--craft-accent);
+}
+.status-dot.warn {
+  background: var(--cu-warn);
+}
+.status-dot.bad {
+  background: var(--cu-bad);
+}
+.sessions .chat-recent-open {
+  padding-right: 12px;
+}
+.sessions .chat-recent-row {
+  padding: 0;
+}
+.sessions .ws-start {
+  place-items: safe center;
+}
+.sessions .ws-start-box {
+  width: min(760px, 100%);
+}
+.session-about {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-bottom: 1px solid var(--cu-line);
+}
+.session-about .task {
+  max-height: 7.5em;
+  overflow-y: auto;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.session-about .meta {
+  gap: 4px 12px;
+  font-size: var(--craft-fs-unit);
+}
+.sessions .timeline {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+}
+.sessions .timeline .turn {
+  padding: 8px 12px 4px;
+}
+.sessions .timeline .turn-text {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--cu-text);
+}
+.sessions .timeline .step {
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  padding: 4px;
+}
+.sessions .timeline .step.selected {
+  background: var(--craft-row-selected);
+  border-color: transparent;
+}
+.sessions .timeline .step.selected .n {
+  color: var(--cu-text);
+}
+.sessions .controls {
+  flex: none;
+  gap: 8px;
+  padding: 8px 12px 12px;
+  border-top: 1px solid var(--cu-line);
+  border-bottom: 0;
+}
+.sessions .scrubber {
+  flex: none;
+  height: 32px;
+  padding: 0 12px;
+  background: var(--cu-chrome);
+}
+.sessions .manual-pad {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 132px;
+}
+.sessions .step-detail {
+  margin: 0 0 8px 26px;
+}
+.sessions .step-detail .kv {
+  grid-template-columns: minmax(0, 1fr);
+}
+.sessions .step-detail .kv b:not(:first-child) {
+  margin-top: 6px;
+}
+.step-detail code {
+  max-height: 220px;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+.schedule-main-col > .page-head {
+  margin-bottom: 2px;
+}

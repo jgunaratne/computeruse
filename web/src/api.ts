@@ -18,8 +18,8 @@ import type {
   FlowSummary,
   MetricsSummary,
   ModelsResponse,
-  PermissionLevel,
   PermissionsResponse,
+  PermissionUpdate,
   Schedule,
   ScheduleCatalog,
   ScheduleRun,
@@ -168,12 +168,8 @@ export const api = {
   deleteSchedule: (id: string) => request<void>(`/api/schedules/${id}`, { method: "DELETE" }),
 
   permissions: () => request<PermissionsResponse>("/api/permissions"),
-  updatePermissions: (body: {
-    updates?: Record<string, PermissionLevel>;
-    category_id?: string;
-    level?: PermissionLevel;
-    reset?: boolean;
-  }) => request<PermissionsResponse>("/api/permissions", { method: "PUT", body: JSON.stringify(body) }),
+  updatePermissions: (body: PermissionUpdate) =>
+    request<PermissionsResponse>("/api/permissions", { method: "PUT", body: JSON.stringify(body) }),
 };
 
 export function wsUrl(path: string): string {

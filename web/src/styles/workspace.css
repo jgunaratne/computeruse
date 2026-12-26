@@ -1,0 +1,521 @@
+/* ---------- workspace frame ---------- */
+
+@media (min-width: 901px) {
+  .sidebar {
+    align-items: center;
+    padding: 6px 0;
+    overflow: visible;
+    z-index: 40;
+  }
+  .brand {
+    padding: 2px 0 8px;
+  }
+  .brand > span:not(.logo),
+  .nav a > span:not(.nav-icon),
+  .sidebar .chat-toggle > span:not(.nav-icon),
+  .settings-toggle > span:not(.nav-icon) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .sidebar .nav a,
+  .sidebar .chat-toggle,
+  .settings-toggle {
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+  }
+  .sidebar .divider {
+    align-self: stretch;
+    margin: 6px 10px;
+  }
+  .settings-panel {
+    bottom: 6px;
+    left: calc(100% + 6px);
+  }
+}
+.settings {
+  position: relative;
+  flex-shrink: 0;
+}
+.settings-toggle {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: var(--craft-radius-sm);
+  cursor: pointer;
+  list-style: none;
+}
+.settings-toggle::-webkit-details-marker {
+  display: none;
+}
+.settings[open] .settings-toggle {
+  background: var(--craft-row-selected);
+}
+@media (hover: hover) and (pointer: fine) {
+  .settings-toggle:hover {
+    background: var(--cu-hover);
+  }
+}
+.settings-panel {
+  position: absolute;
+  width: 248px;
+  padding: 6px 10px 12px;
+  box-shadow: var(--craft-popup-shadow);
+}
+.settings-panel .appearance-box {
+  border-top: 0;
+}
+@media (max-width: 900px) {
+  /* The top bar scrolls sideways, which would clip a popover positioned inside it. */
+  .settings {
+    position: static;
+  }
+  .settings-panel {
+    position: fixed;
+    top: calc(var(--topbar-h) + 6px);
+    right: 6px;
+    z-index: 60;
+  }
+  .settings-panel .appearance-box {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .settings-panel .env {
+    display: flex;
+  }
+}
+
+/* ---------- workspaces: chats and sessions ---------- */
+
+/* The list and the details are docks; the computer is the canvas between them.
+   Spacing here comes in steps of 4px, and every bar is the kit's options-bar height. */
+.ws {
+  flex: none;
+  height: calc(100vh - var(--topbar-h));
+  display: grid;
+  grid-template: minmax(0, 1fr) / var(--list-w, 200px) minmax(0, 1fr) var(--side-w, 340px);
+  background: var(--craft-canvas);
+}
+.ws {
+  position: relative;
+}
+.no-list .ws-list,
+.no-side .ws-side {
+  display: none;
+}
+.ws-handle {
+  position: absolute;
+  z-index: 6;
+  top: 0;
+  bottom: 0;
+  width: 7px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.ws-handle.list {
+  left: calc(var(--list-w) - 4px);
+}
+.ws-handle.side {
+  right: calc(var(--side-w) - 4px);
+}
+.ws-handle::after {
+  content: "";
+  position: absolute;
+  inset: 0 3px;
+}
+.ws-handle:focus-visible {
+  outline: none;
+}
+.ws-handle:active::after,
+.ws-handle:focus-visible::after {
+  background: var(--craft-accent);
+}
+@media (hover: hover) and (pointer: fine) {
+  .ws-handle:hover::after {
+    background: var(--craft-accent);
+  }
+}
+/* The kit has one panel icon, for the right side. */
+.ws-dock-toggle.list {
+  margin-left: -6px;
+  transform: scaleX(-1);
+}
+.ws-dock-toggle[aria-pressed="false"] {
+  opacity: 0.55;
+}
+.ws-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--craft-optionsbar-height);
+  padding: 0 8px 0 12px;
+  border-bottom: 1px solid var(--cu-line);
+  background: var(--cu-chrome);
+}
+.ws-heading {
+  flex: 1;
+  font-weight: 600;
+}
+.ws-list,
+.ws-side {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--cu-chrome);
+}
+.ws-list {
+  border-right: 1px solid var(--cu-line);
+}
+.ws-side {
+  grid-area: 1 / 3;
+  border-left: 1px solid var(--cu-line);
+}
+.ws-rows {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.ws-rows > p {
+  padding: 12px;
+}
+.ws-rows .chat-recent-row {
+  padding: 0 4px 0 0;
+  border-bottom: 0;
+}
+.ws-rows .chat-recent-row.current {
+  background: var(--craft-row-selected);
+}
+.ws-rows .chat-recent-open {
+  padding: 8px 4px 8px 12px;
+  color: inherit;
+}
+.ws-rows .chat-recent-open .dim {
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ws-rows .chat-recent-row .btn {
+  opacity: 0;
+}
+.ws-rows .chat-recent-row:focus-within .btn {
+  opacity: 1;
+}
+@media (hover: hover) and (pointer: fine) {
+  .ws-rows .chat-recent-row:hover {
+    background: var(--cu-hover);
+  }
+  .ws-rows .chat-recent-row:hover .btn {
+    opacity: 1;
+  }
+}
+@media (hover: none) {
+  .ws-rows .chat-recent-row .btn {
+    opacity: 1;
+  }
+}
+.ws-start {
+  grid-column: 2 / -1;
+  overflow-y: auto;
+  display: grid;
+  place-items: safe center;
+  padding: 24px;
+}
+.ws-start-box {
+  width: min(680px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.ws-start-box .chat-composer {
+  border: 1px solid var(--cu-line);
+  border-radius: var(--craft-radius);
+}
+.chats .chat-messages {
+  padding: 16px 12px;
+  gap: 16px;
+}
+/* What you wrote is set apart by a quiet fill; what the agent says is plain text on the panel. */
+.chats .msg.user .msg-body {
+  max-width: 88%;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: var(--craft-radius-lg);
+  background: var(--cu-well);
+}
+.chats .msg.assistant {
+  gap: 8px;
+}
+.chats .msg.assistant .msg-body {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  line-height: 1.55;
+}
+.chats .note {
+  margin: 0;
+  padding: 0 0 0 10px;
+  border: 0;
+  border-left: 2px solid var(--cu-line-strong);
+  background: transparent;
+}
+.chats .notice {
+  margin: 8px;
+}
+/* One field that holds the message and what it is sent with. */
+.chats .chat-composer {
+  gap: 0;
+  margin: 8px;
+  padding: 4px;
+  border: 1px solid var(--cu-line-strong);
+  border-radius: var(--craft-radius);
+  background: var(--cu-well);
+}
+.chats .chat-composer:focus-within {
+  border-color: var(--craft-accent);
+}
+.chats .chat-composer .chat-input,
+.chats .chat-composer .select {
+  border-color: transparent;
+  background-color: transparent;
+  box-shadow: none;
+}
+.chats .chat-composer .select {
+  width: auto;
+  max-width: 124px;
+  height: 24px;
+  padding-left: 6px;
+  color: var(--cu-text-2);
+  text-overflow: ellipsis;
+}
+.chats .chat-composer .row {
+  flex-wrap: nowrap;
+  gap: 2px;
+}
+.chats .chat-composer .row > * {
+  min-width: 0;
+}
+.chats .chat-composer .btn.primary {
+  flex-shrink: 0;
+  height: 24px;
+  padding: 0 12px;
+}
+.chats .chat-composer .row .btn:not(.primary) {
+  display: none;
+}
+.ws-start-box .chat-composer {
+  margin: 0;
+}
+.ws-start-box .chat-composer .select {
+  max-width: 240px;
+}
+.ws-side .approval {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-top: 1px solid var(--cu-line);
+}
+.chats-ask {
+  overflow-wrap: anywhere;
+}
+.ws-back {
+  display: none;
+}
+.chats-title {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--craft-radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  margin-left: -7px;
+  text-overflow: ellipsis;
+}
+.chats-title:focus {
+  outline: none;
+  border-color: var(--craft-accent);
+}
+.chats-memory {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 45%;
+  overflow-y: auto;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--cu-line);
+  background: var(--cu-card);
+}
+.chats-memory p {
+  margin: 0;
+}
+.chats-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.chats-note > span:first-child {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.chats-activity,
+.chats-turn {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.chats-work > summary,
+.chats .msg-thinking > summary {
+  cursor: pointer;
+  color: var(--cu-text-2);
+  font-size: var(--craft-fs-body);
+}
+.chats-work > .chats-activity {
+  margin: 8px 0;
+  padding-left: 10px;
+  border-left: 2px solid var(--cu-line);
+}
+.chats-thought {
+  margin-top: 4px;
+  padding-left: 10px;
+  border-left: 2px solid var(--cu-line);
+  color: var(--cu-text-2);
+}
+.chats-step {
+  display: flex;
+  gap: 8px;
+  color: var(--cu-text-2);
+  overflow-wrap: anywhere;
+}
+.chats-step.failed .chats-mark {
+  color: var(--cu-bad);
+}
+.ws-main {
+  grid-area: 1 / 2;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ws-computer {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ws-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--cu-text-2);
+}
+.ws-live::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--cu-ok);
+}
+/* Only the next step carries colour. */
+.ws-go {
+  background: var(--craft-primary-bg);
+  border-color: transparent;
+  color: var(--craft-primary-text);
+}
+@media (hover: hover) and (pointer: fine) {
+  .ws-go:hover {
+    background: var(--craft-primary-bg);
+    filter: brightness(1.09);
+  }
+}
+.ws-stop {
+  color: var(--cu-bad);
+}
+.ws-canvas {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  container: canvas / size;
+}
+/* The whole screen, as large as the canvas allows, with room around it. */
+.ws-canvas .screen {
+  width: min(100cqw - 48px, (100cqh - 48px) * var(--screen-ratio, 1.6));
+  box-shadow: 0 0 0 1px var(--cu-line), var(--craft-popup-shadow);
+}
+.ws-canvas .screen.portrait .screen-inner {
+  max-width: none;
+}
+.ws-canvas .screen:not(:has(img)) {
+  box-shadow: none;
+}
+.ws-phone-keys {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  padding: 4px;
+  background: var(--cu-chrome);
+}
+.ws-status {
+  flex: none;
+  justify-content: flex-start;
+  gap: 16px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+@container main (max-width: 1100px) {
+  /* No room to give away: both panels keep their place. */
+  .ws-handle,
+  .ws-dock-toggle {
+    display: none;
+  }
+  .no-list .ws-list,
+  .no-side .ws-side {
+    display: flex;
+  }
+  .ws {
+    grid-template: minmax(0, 54%) minmax(0, 1fr) / 184px minmax(0, 1fr);
+  }
+  .ws-list,
+  .ws-start {
+    grid-row: 1 / -1;
+  }
+  .ws-side {
+    grid-area: 2 / 2;
+    border-top: 1px solid var(--cu-line);
+    border-left: 0;
+  }
+  .ws-canvas .screen {
+    width: min(100cqw - 24px, (100cqh - 24px) * var(--screen-ratio, 1.6));
+  }
+}
+@container main (max-width: 680px) {
+  .ws {
+    grid-template: minmax(0, 44%) minmax(0, 1fr) / minmax(0, 1fr);
+  }
+  .ws-list,
+  .ws-start,
+  .ws-main,
+  .ws-side {
+    grid-area: auto;
+    border-right: 0;
+  }
+  .ws:not(.is-open) {
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .ws.is-open .ws-list {
+    display: none;
+  }
+  .ws-main {
+    order: -1;
+  }
+  .ws-back {
+    display: inline-flex;
+  }
+}

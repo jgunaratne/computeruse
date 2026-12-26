@@ -1,0 +1,507 @@
+/* ---------- schedules & granular permissions ---------- */
+
+.schedule-page-wrap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.schedule-page-wrap.with-editor {
+  grid-template-columns: minmax(0, 1fr) 432px;
+}
+.schedule-main-col {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+.schedule-quick-bar {
+  padding: 12px 14px;
+}
+.schedule-quick-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.schedule-quick-input {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+.schedule-quick-select {
+  width: 154px;
+}
+.schedule-quick-freq {
+  width: 114px;
+}
+.schedule-quick-time {
+  width: 132px;
+}
+.schedule-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.schedule-filter-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 16px;
+  margin-left: 5px;
+  padding: 0 5px;
+  border-radius: var(--craft-radius-sm);
+  background: var(--cu-fill-2);
+  color: var(--cu-text-2);
+  font-size: var(--craft-fs-small);
+  font-weight: 600;
+}
+[data-craft-round-chips="true"] .schedule-filter-count {
+  border-radius: 999px;
+}
+[data-craft-bevel="true"] .schedule-filter-count {
+  border-radius: 0;
+}
+.schedule-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 24px 20px;
+  text-align: left;
+}
+.schedule-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.schedule-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.schedule-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.schedule-section-head h2 {
+  margin: 0;
+  font-size: var(--craft-fs-heading);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.schedule-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+/* .schedule-row-card composes with .craft-panel: override flex-direction to horizontal row. */
+.schedule-row-card {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+}
+.schedule-row-card.selected {
+  border-color: var(--craft-accent);
+  box-shadow: 0 0 0 2px var(--craft-accent), 0 0 0 0 var(--craft-shadow);
+}
+.schedule-row-main {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex: 1 1 280px;
+  min-width: 0;
+}
+.schedule-card-title {
+  font-size: var(--craft-fs-heading);
+  font-weight: 600;
+  color: var(--cu-text);
+  letter-spacing: -0.01em;
+}
+.schedule-unread-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--craft-accent);
+  flex-shrink: 0;
+}
+.schedule-subtitle {
+  font-size: var(--craft-fs-body);
+  color: var(--cu-text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.schedule-last-run {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+.schedule-run-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--cu-text-3);
+  flex-shrink: 0;
+}
+.schedule-run-dot.completed {
+  background: var(--cu-ok);
+}
+.schedule-run-dot.failed {
+  background: var(--cu-bad);
+}
+.schedule-run-dot.running {
+  background: var(--cu-info);
+}
+.schedule-jump-link {
+  font-family: var(--craft-font-mono);
+  font-size: var(--craft-fs-unit);
+  color: var(--cu-info);
+  padding: 1px 7px;
+  border-radius: var(--craft-radius-sm);
+  background: var(--cu-fill-2);
+}
+.schedule-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.schedule-suggested-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 12px;
+}
+.schedule-suggested-card {
+  gap: 8px;
+  padding: 14px 16px;
+}
+.schedule-meta-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Side-pane schedule editor (.craft-panel) */
+.schedule-side-pane {
+  position: sticky;
+  top: calc(var(--topbar-h) + 16px);
+  box-shadow: var(--craft-window-shadow);
+  opacity: 1;
+  transform: translateX(0);
+  transition: opacity var(--t-enter) var(--ease-out), transform var(--t-enter) var(--ease-out);
+}
+@starting-style {
+  .schedule-side-pane {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+}
+.schedule-pane-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--cu-line);
+  background: var(--craft-tab-strip);
+}
+[data-craft-pro="false"] .schedule-pane-head {
+  background: transparent;
+}
+.schedule-pane-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+}
+.schedule-target-seg {
+  width: 100%;
+  flex-wrap: nowrap;
+}
+.schedule-target-seg button {
+  flex: 1 0 auto;
+  min-width: 0;
+  justify-content: center;
+  white-space: nowrap;
+  padding-inline: 6px;
+  font-size: var(--craft-fs-unit);
+}
+.schedule-freq-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 11px 12px;
+  border-radius: var(--craft-radius);
+  background: var(--cu-well);
+  border: 1px solid var(--cu-line);
+}
+.schedule-freq-title {
+  font-size: var(--craft-fs-small);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--cu-text-3);
+}
+.schedule-day-pills {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.schedule-day-pill {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--craft-radius-sm);
+  border: 1px solid var(--craft-field-border);
+  background: var(--craft-field);
+  color: var(--cu-text-2);
+  font-family: var(--craft-font-sans);
+  font-size: var(--craft-fs-unit);
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform var(--t-press) var(--ease-out), background-color 120ms var(--ease);
+}
+[data-craft-round-chips="true"] .schedule-day-pill {
+  border-radius: 50%;
+}
+[data-craft-bevel="true"] .schedule-day-pill {
+  border-radius: 0;
+}
+.schedule-day-pill.active {
+  background: var(--craft-primary-bg);
+  border-color: var(--craft-primary-bg);
+  color: var(--craft-primary-text);
+}
+.schedule-day-pill:active {
+  transform: scale(0.94);
+}
+.schedule-runs-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--cu-line);
+}
+.schedule-runs-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.schedule-run-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: var(--craft-radius-sm);
+  background: var(--cu-well);
+  border: 1px solid var(--cu-line);
+}
+
+/* Granular per-operation permissions & sample prompts */
+.perm-categories {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.perm-card {
+  padding: 0;
+  overflow: hidden;
+}
+.perm-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+}
+.perm-card-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  flex: 1 1 240px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--cu-text);
+  text-align: left;
+  cursor: pointer;
+}
+.perm-chevron {
+  color: var(--cu-text-3);
+  width: 14px;
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+.perm-bulk-wrap {
+  flex-shrink: 0;
+}
+.perm-pill {
+  width: 152px;
+  font-weight: 500;
+}
+[data-craft-round-chips="true"] .perm-pill {
+  border-radius: 999px;
+}
+.perm-pill.perm-allow {
+  color: var(--cu-ok);
+}
+.perm-pill.perm-ask {
+  color: var(--cu-warn);
+}
+.perm-pill.perm-deny {
+  color: var(--cu-bad);
+}
+.perm-pill.perm-custom {
+  color: var(--cu-info);
+}
+.perm-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0 16px 14px 40px;
+  border-top: 1px solid var(--cu-line);
+}
+.perm-ops-list {
+  display: flex;
+  flex-direction: column;
+}
+.perm-op-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--cu-line);
+}
+.perm-op-row:last-child {
+  border-bottom: 0;
+}
+.perm-op-label {
+  font-size: var(--craft-fs-body);
+  font-weight: 500;
+}
+.perm-prompts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 4px;
+}
+.perm-prompt-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.perm-prompt-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border: 1px solid var(--craft-field-border);
+  border-radius: var(--craft-radius-sm);
+  background: var(--craft-field);
+  color: var(--cu-text-2);
+  font-family: var(--craft-font-sans);
+  font-size: var(--craft-fs-unit);
+  font-weight: 500;
+  cursor: pointer;
+  transition: transform var(--t-press) var(--ease-out), background-color 120ms var(--ease);
+}
+[data-craft-round-chips="true"] .perm-prompt-chip {
+  border-radius: 999px;
+}
+[data-craft-bevel="true"] .perm-prompt-chip {
+  border-radius: 0;
+}
+.perm-prompt-chip:active {
+  transform: scale(0.97);
+}
+.perm-prompt-arrow {
+  color: var(--cu-info);
+  font-size: var(--craft-fs-small);
+}
+
+/* Chat @Computer use & @Schedule mention chips + Stopped-task banner */
+.chat-mentions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chat-mention-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border: 1px solid var(--craft-field-border);
+  border-radius: var(--craft-radius-sm);
+  background: var(--craft-field);
+  color: var(--cu-info);
+  font-family: var(--craft-font-mono);
+  font-size: var(--craft-fs-unit);
+  font-weight: 600;
+  cursor: pointer;
+}
+[data-craft-round-chips="true"] .chat-mention-chip {
+  border-radius: 999px;
+}
+[data-craft-bevel="true"] .chat-mention-chip {
+  border-radius: 0;
+}
+.stopped-task-banner {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 11px;
+  border-radius: var(--craft-radius-sm);
+  background: var(--cu-well);
+  border: 1px solid var(--cu-line);
+  color: var(--cu-text-2);
+  font-size: var(--craft-fs-unit);
+  font-weight: 500;
+}
+.stopped-task-dot {
+  color: var(--cu-warn);
+  font-size: var(--craft-fs-small);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .schedule-card-title:hover {
+    color: var(--craft-accent);
+  }
+  .schedule-jump-link:hover {
+    background: var(--cu-hover);
+  }
+  .schedule-day-pill:hover:not(.active) {
+    background: var(--cu-hover);
+    color: var(--cu-text);
+  }
+  .perm-prompt-chip:hover {
+    background: var(--cu-hover);
+    color: var(--cu-text);
+  }
+  .chat-mention-chip:hover {
+    background: var(--cu-hover);
+    color: var(--craft-accent);
+  }
+}
+
+@container main (max-width: 1120px) {
+  .schedule-page-wrap.with-editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .schedule-side-pane {
+    position: static;
+  }
+  .perm-card-body {
+    padding-left: 16px;
+  }
+}

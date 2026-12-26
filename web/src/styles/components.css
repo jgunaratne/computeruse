@@ -1,0 +1,389 @@
+/* ---------- surfaces ---------- */
+
+/* Cards compose with .craft-panel in JSX; keep layout padding and horizontal table overflow clean. */
+.card {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+}
+.card.pad {
+  padding: 20px 22px;
+}
+.card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 32px;
+  padding: 4px 16px;
+  border-bottom: 1px solid var(--cu-line);
+  background: var(--craft-tab-strip);
+}
+[data-craft-pro="false"] .card-head {
+  background: transparent;
+}
+.card-body {
+  padding: 16px 18px;
+}
+
+/* Key numbers sit in one strip rather than a row of boxes. Dividers are drawn on each cell's top
+   and left edge and pulled 1px out of the strip, so the clip hides the ones on the outer edge and
+   wrapped rows divide correctly without knowing the column count. */
+.stats {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.stat {
+  flex: 1 1 150px;
+  min-width: 0;
+  padding: 12px 16px;
+  margin: -1px 0 0 -1px;
+  border-top: 1px solid var(--cu-line);
+  border-left: 1px solid var(--cu-line);
+}
+.stat .label {
+  margin-bottom: 8px;
+  color: var(--cu-text-2);
+  font-size: var(--craft-fs-unit);
+  font-weight: 500;
+  line-height: 1.4;
+}
+.stat .value {
+  font-size: calc(22px * var(--craft-font-scale));
+  line-height: 1.05;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.stat .value.long {
+  font-size: calc(20px * var(--craft-font-scale));
+  letter-spacing: -0.02em;
+  padding-top: 4px;
+}
+.stat .hint {
+  font-size: var(--craft-fs-unit);
+  color: var(--cu-text-3);
+  margin-top: 8px;
+}
+
+/* ---------- buttons & tabs ---------- */
+
+/* Every button in JSX carries .craft-btn, .craft-btn-compact, .craft-icon-btn, or .craft-tab.
+   Project .btn helpers only supply link reset, semantic text accents, and keyboard badge chrome. */
+.btn {
+  text-decoration: none;
+}
+.btn.warn {
+  color: var(--cu-warn);
+}
+.btn.ghost.danger {
+  color: var(--cu-bad);
+}
+.btn kbd {
+  font-family: var(--craft-font-mono);
+  font-size: var(--craft-fs-small);
+  color: var(--cu-text-2);
+  border: 1px solid var(--cu-line-strong);
+  border-radius: var(--craft-radius-sm);
+  padding: 0 4px;
+  line-height: 15px;
+}
+.btn-group {
+  flex-wrap: wrap;
+}
+
+/* ---------- pills & tags ---------- */
+
+/* Status badges adapt to grammar: pill in Studio (round_chips=true), tight badge in Pro, square in Classic. */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: var(--craft-radius-sm);
+  font-size: var(--craft-fs-unit);
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  background: var(--cu-fill-2);
+  color: var(--cu-text-2);
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+[data-craft-round-chips="true"] .pill {
+  border-radius: 999px;
+}
+[data-craft-bevel="true"] .pill {
+  border-radius: 0;
+  border-color: var(--cu-line-strong);
+}
+.pill.ok {
+  background: var(--cu-ok-soft);
+  color: var(--cu-ok);
+}
+.pill.warn {
+  background: var(--cu-warn-soft);
+  color: var(--cu-warn);
+}
+.pill.bad {
+  background: var(--cu-bad-soft);
+  color: var(--cu-bad);
+}
+.pill.info {
+  background: var(--cu-info-soft);
+  color: var(--cu-info);
+}
+.pill.live {
+  background: var(--cu-ok-soft);
+  color: var(--cu-ok);
+}
+.pill.live::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: pulse 1.4s ease-in-out infinite;
+}
+.pill.mono {
+  font-family: var(--craft-font-mono);
+  font-size: var(--craft-fs-unit);
+}
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.8);
+  }
+}
+.tag {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: var(--craft-radius-sm);
+  background: var(--cu-fill-2);
+  color: var(--cu-text-2);
+  font-size: var(--craft-fs-unit);
+}
+[data-craft-bevel="true"] .tag {
+  border-radius: 0;
+  border: 1px solid var(--cu-line-strong);
+}
+
+/* ---------- forms ---------- */
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.field > label,
+.label {
+  font-size: var(--craft-fs-body);
+  color: var(--cu-text-2);
+  font-weight: 500;
+}
+/* Helper lines under a control: one quieter block, so a field with three notes still reads as one. */
+.field > .small {
+  font-size: var(--craft-fs-unit);
+  line-height: 1.45;
+  color: var(--cu-text-3);
+}
+.field > .small + .small {
+  margin-top: -2px;
+}
+
+/* Inputs, selects & textareas: Craft DS field wells (28-32px dense tool height, sunken bevel in Classic). */
+.input,
+.select,
+.textarea {
+  width: 100%;
+  min-width: 0;
+  height: 30px;
+  padding: 0 10px;
+  background-color: var(--craft-field);
+  border: 1px solid var(--craft-field-border);
+  border-radius: var(--craft-radius-sm);
+  color: var(--craft-text);
+  font-family: var(--craft-font-sans);
+  font-size: var(--craft-fs-body);
+  transition: border-color 0.12s var(--ease), box-shadow 0.12s var(--ease), background-color 0.12s var(--ease);
+}
+[data-craft-pro="true"] .input,
+[data-craft-pro="true"] .select {
+  height: 26px;
+}
+[data-craft-bevel="true"] .input,
+[data-craft-bevel="true"] .select,
+[data-craft-bevel="true"] .textarea {
+  border-radius: 0;
+  box-shadow: inset 1px 1px 0 rgba(0, 0, 0, 0.45), inset -1px -1px 0 rgba(255, 255, 255, 0.9), 0 0 0 0 var(--craft-shadow);
+}
+.sm-input,
+.sm-select {
+  height: var(--craft-text-field-h);
+  padding: 0 8px;
+  font-size: var(--craft-fs-unit);
+}
+.textarea {
+  height: auto;
+  min-height: 76px;
+  padding: 8px 10px;
+  resize: vertical;
+  line-height: 1.45;
+}
+.input:focus,
+.select:focus,
+.textarea:focus {
+  outline: none;
+  border-color: var(--craft-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--craft-accent) 24%, transparent);
+}
+.input::placeholder,
+.textarea::placeholder {
+  color: var(--cu-text-faint);
+}
+.select {
+  appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, var(--craft-text-dim) 50%), linear-gradient(135deg, var(--craft-text-dim) 50%, transparent 50%);
+  background-position: calc(100% - 14px) 50%, calc(100% - 9px) 50%;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+  padding-right: 26px;
+}
+.sm-select {
+  padding-right: 24px;
+}
+
+/* Visually hidden native checkbox backing CheckToggle (.craft-checkbox in Classic, .craft-toggle.is-adaptive in Pro/Studio). */
+.cu-sr-check {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.cu-sr-check:focus-visible + span {
+  outline: 2px solid var(--craft-accent);
+  outline-offset: 2px;
+}
+.check {
+  position: relative;
+  color: var(--cu-text-2);
+}
+.check.is-disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px 14px;
+}
+.form-error {
+  color: var(--cu-bad);
+  background: var(--cu-bad-soft);
+  border: 1px solid color-mix(in srgb, var(--cu-bad) 32%, transparent);
+  border-radius: var(--craft-radius-sm);
+  padding: 8px 11px;
+  font-size: var(--craft-fs-body);
+}
+.notice {
+  padding: 9px 12px;
+  border-radius: var(--craft-radius-sm);
+  border: 1px solid color-mix(in srgb, var(--cu-warn) 32%, transparent);
+  font-size: var(--craft-fs-body);
+  line-height: 1.45;
+  background: var(--cu-warn-soft);
+  color: var(--cu-warn);
+}
+.notice.info {
+  background: var(--cu-info-soft);
+  border-color: color-mix(in srgb, var(--cu-info) 32%, transparent);
+  color: var(--cu-info);
+}
+.notice.bad {
+  background: var(--cu-bad-soft);
+  border-color: color-mix(in srgb, var(--cu-bad) 32%, transparent);
+  color: var(--cu-bad);
+}
+
+/* ---------- table ---------- */
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.table th {
+  text-align: left;
+  font-size: var(--craft-fs-small);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--cu-text-3);
+  font-weight: 600;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--cu-line);
+}
+.table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--cu-line);
+  vertical-align: middle;
+}
+/* Flush tables: gutters line up with the panel header above them. */
+.card > .table th:first-child,
+.card > .table td:first-child {
+  padding-left: 18px;
+}
+.card > .table th:last-child,
+.card > .table td:last-child {
+  padding-right: 18px;
+}
+@container main (max-width: 900px) {
+  .table th,
+  .table td {
+    padding-inline: 7px;
+  }
+  .card > .table th:first-child,
+  .card > .table td:first-child {
+    padding-left: 12px;
+  }
+  .card > .table th:last-child,
+  .card > .table td:last-child {
+    padding-right: 12px;
+  }
+}
+.table tr:last-child td {
+  border-bottom: 0;
+}
+.table tbody tr.clickable {
+  cursor: pointer;
+  transition: background 0.12s var(--ease);
+}
+@media (hover: hover) and (pointer: fine) {
+  .table tbody tr.clickable:hover {
+    background: var(--cu-hover);
+  }
+}
+.table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.empty {
+  padding: 40px 20px;
+  text-align: center;
+  color: var(--cu-text-3);
+  font-size: var(--craft-fs-body);
+  line-height: 1.5;
+}

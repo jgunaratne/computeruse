@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useCraftAppearance } from "../lib/appearance";
-import { classNames, statusLabel, statusTone } from "../lib/format";
+import { classNames, errorText, statusLabel, statusTone } from "../lib/format";
 import type { Session, SessionStatus } from "../types";
 
 export function Pill({
@@ -107,7 +107,7 @@ export function useAsync<T>(fn: () => Promise<T>, deps: unknown[], opts: { pollM
       setData(d);
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
     } finally {
       setLoading(false);
     }
@@ -131,7 +131,7 @@ export const useToast = () => useContext(ToastCtx);
 
 /** How long a toast stays before it starts to leave. */
 export const TOAST_MS = 4500;
-/** Exit transition length; keep in step with `--t-exit` in styles.css. */
+/** Exit transition length; keep in step with `--t-exit` in styles/base.css. */
 export const TOAST_EXIT_MS = 150;
 
 export function ToastProvider({ children }: { children: ReactNode }) {

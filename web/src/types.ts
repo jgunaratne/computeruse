@@ -790,6 +790,14 @@ export interface PermissionsResponse {
   values: Record<string, PermissionLevel>;
 }
 
+/** One operation, a whole category, or everything back to the defaults. */
+export interface PermissionUpdate {
+  updates?: Record<string, PermissionLevel>;
+  category_id?: string;
+  level?: PermissionLevel;
+  reset?: boolean;
+}
+
 export interface ScheduleCatalog {
   suggested: SuggestedSchedule[];
   permissions: PermissionsResponse;

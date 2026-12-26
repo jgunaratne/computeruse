@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
-import { classNames, fmtRelative } from "../lib/format";
+import { classNames, errorText, fmtRelative } from "../lib/format";
 import type { DiscoveryState, ModelInfo } from "../types";
 import { Picker, type PickerGroup, type PickerItem } from "./Picker";
 
@@ -51,7 +51,7 @@ export function useModels(initial: { models: ModelInfo[]; discovery: DiscoverySt
     try {
       apply(await api.refreshModels());
     } catch (e) {
-      if (alive.current) setError(e instanceof Error ? e.message : String(e));
+      if (alive.current) setError(errorText(e));
     } finally {
       if (alive.current) setRefreshing(false);
     }

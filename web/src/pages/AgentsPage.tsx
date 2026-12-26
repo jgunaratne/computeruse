@@ -13,7 +13,7 @@ import { FlowCanvas } from "../flow/FlowCanvas";
 import { FlowInspector, type InspectorTab } from "../flow/FlowInspector";
 import { DRAG_MIME, addNode, duplicateNode, removeEdge, removeNode, updateNode, type Selection } from "../flow/graph";
 import { navigate } from "../hooks/useRoute";
-import { classNames, fmtRelative } from "../lib/format";
+import { classNames, errorText, fmtRelative } from "../lib/format";
 import type { Flow, FlowCatalog, FlowCategory, FlowNode, FlowNodeTypeSpec, FlowRun, FlowTemplateSummary } from "../types";
 
 const CATEGORY_ORDER: { id: FlowCategory; label: string }[] = [
@@ -27,7 +27,6 @@ const CATEGORY_ORDER: { id: FlowCategory; label: string }[] = [
 
 const RUN_TONE: Record<string, string> = { running: "live", completed: "ok", incomplete: "warn", failed: "bad", cancelled: "muted", interrupted: "warn" };
 
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 function Palette({ catalog, onAdd }: { catalog: FlowCatalog; onAdd: (type: string) => void }) {
   return (
@@ -130,7 +129,7 @@ export function AgentsPage({ flowId }: { flowId?: string }) {
     } catch (e) {
       pending.current = pending.current ?? f;
       setSaveState("error");
-      toast(`Could not save the flow: ${message(e)}`, "bad");
+      toast(`Could not save the flow: ${errorText(e)}`, "bad");
     }
   }, [flows, toast]);
 
@@ -185,7 +184,7 @@ export function AgentsPage({ flowId }: { flowId?: string }) {
         setFlow(f);
         setSaveState("saved");
       })
-      .catch((e) => alive && setLoadError(e instanceof ApiError && e.status === 404 ? "This flow no longer exists." : message(e)));
+      .catch((e) => alive && setLoadError(e instanceof ApiError && e.status === 404 ? "This flow no longer exists." : errorText(e)));
     api
       .flowRuns(flowId)
       .then(async (runs) => {
@@ -243,7 +242,7 @@ export function AgentsPage({ flowId }: { flowId?: string }) {
       flows.reload();
       navigate(`/agents/${f.id}`);
     } catch (e) {
-      toast(message(e), "bad");
+      toast(errorText(e), "bad");
     } finally {
       setBusy(false);
     }
@@ -259,7 +258,7 @@ export function AgentsPage({ flowId }: { flowId?: string }) {
       flows.reload();
       navigate(rest.length ? `/agents/${rest[0].id}` : "/agents", true);
     } catch (e) {
-      toast(message(e), "bad");
+      toast(errorText(e), "bad");
     }
   };
 
@@ -272,7 +271,7 @@ export function AgentsPage({ flowId }: { flowId?: string }) {
       const r = await api.startFlowRun(f.id);
       setRun(r);
     } catch (e) {
-      toast(message(e), "bad");
+      toast(errorText(e), "bad");
     } finally {
       setBusy(false);
     }
@@ -283,7 +282,7 @@ export function AgentsPage({ flowId }: { flowId?: string }) {
     try {
       setRun(await api.cancelFlowRun(run.id));
     } catch (e) {
-      toast(message(e), "bad");
+      toast(errorText(e), "bad");
     }
   };
 

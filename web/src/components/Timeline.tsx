@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { memo, useEffect, useRef } from "react";
 import type { Step, Timeline, Turn } from "../lib/timeline";
 import { classNames, fmtMs, fmtTime, outcomeLabel, plural } from "../lib/format";
 import { Markdown } from "../lib/markdown";
@@ -11,7 +11,8 @@ export interface TimelineProps {
   follow: boolean;
 }
 
-export function TimelineView({ timeline, selected, onSelect, follow }: TimelineProps) {
+/** Memoised: live frames redraw the page around it many times a second, and it may hold hundreds of steps. */
+export const TimelineView = memo(function TimelineView({ timeline, selected, onSelect, follow }: TimelineProps) {
   const ref = useRef<HTMLDivElement>(null);
   const count = timeline.items.length + timeline.steps.length;
   useEffect(() => {
@@ -40,7 +41,7 @@ export function TimelineView({ timeline, selected, onSelect, follow }: TimelineP
       {timeline.ended && <Ended data={timeline.ended} />}
     </div>
   );
-}
+});
 
 function TurnView({ turn, selected, onSelect }: { turn: Turn; selected: number | null; onSelect: (s: number | null) => void }) {
   const facts = [

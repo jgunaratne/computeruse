@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { api } from "../api";
 import { navigate } from "../hooks/useRoute";
-import { classNames, fmtRelative, plural } from "../lib/format";
+import { classNames, errorText, fmtRelative, plural } from "../lib/format";
 import { MAX_STEPS_CAP } from "../lib/limits";
 import type { Backend, Config, CreateSessionBody, DemoTask, ProfileStatus, SecurityKeyForwarding, Session } from "../types";
 import { ComputerPicker } from "./ComputerPicker";
@@ -91,7 +91,7 @@ export function NewSessionForm({ backends, config, demos, aside }: { backends: B
       const s = await api.createSession(body);
       navigate(`/sessions/${s.id}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorText(err));
     } finally {
       setSubmitting(false);
     }

@@ -1,0 +1,115 @@
+/* ---------- misc ---------- */
+
+.spinner {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--cu-line-strong);
+  border-top-color: var(--craft-accent);
+  animation: spin 0.6s linear infinite;
+  display: inline-block;
+  flex-shrink: 0;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.toasts {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 50;
+}
+/* Keep toasts off the chat composer: beside the in-flow panel, or bottom-left when it overlays. */
+.app.with-chat ~ .toasts {
+  right: calc(400px + 16px);
+}
+@media (max-width: 1180px) {
+  .app.with-chat ~ .toasts {
+    right: auto;
+    left: 16px;
+    max-width: calc(100vw - 32px);
+  }
+}
+/* Toasts compose with .craft-panel; override flex-direction to row for message + dismiss button. */
+.toast {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 10px 9px 13px;
+  border-left: 3px solid var(--craft-accent);
+  box-shadow: var(--craft-popup-shadow);
+  font-size: var(--craft-fs-body);
+  line-height: 1.4;
+  max-width: 380px;
+  overflow-wrap: anywhere;
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity var(--t-enter) var(--ease-out), transform var(--t-enter) var(--ease-out);
+}
+@starting-style {
+  .toast {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.toast.leaving {
+  opacity: 0;
+  transform: translateY(8px);
+  transition-duration: var(--t-exit);
+}
+.toast.bad {
+  border-left-color: var(--cu-bad);
+  color: var(--cu-bad);
+}
+.toast-close {
+  margin-left: auto;
+}
+.kbd {
+  font-family: var(--craft-font-mono);
+  font-size: var(--craft-fs-small);
+  color: var(--cu-text-2);
+  border: 1px solid var(--cu-line-strong);
+  border-bottom-width: 2px;
+  border-radius: var(--craft-radius-sm);
+  padding: 0 5px;
+  line-height: 16px;
+  background: var(--cu-well);
+}
+details.suite {
+  border-top: 1px solid var(--cu-line);
+}
+details.suite > summary {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 18px;
+}
+details.suite > summary::-webkit-details-marker {
+  display: none;
+}
+details.suite > summary::before {
+  content: "▸";
+  color: var(--cu-text-3);
+  transition: transform 0.15s var(--ease-in-out);
+}
+details.suite[open] > summary::before {
+  transform: rotate(90deg);
+}
+/* Page roots: a short opacity-only fade softens the swap without taxing frequent navigation. */
+.fade-in {
+  animation: fade 150ms var(--ease-out);
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}

@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError } from "../api";
 import { Link } from "../hooks/useRoute";
-import { classNames, fmtMs, fmtRelative, truncate } from "../lib/format";
+import { classNames, errorText, fmtMs, fmtRelative, truncate } from "../lib/format";
 import { Markdown } from "../lib/markdown";
 import type { Chat, ChatIndex, ChatMessage } from "../types";
 import { CheckToggle, Spinner, useToast } from "./ui";
@@ -66,7 +66,7 @@ export function ChatPanel({
       setIndex(await api.chatIndex());
       setIndexError(null);
     } catch (e) {
-      setIndexError(e instanceof Error ? e.message : String(e));
+      setIndexError(errorText(e));
     }
   }, []);
 
@@ -156,7 +156,7 @@ export function ChatPanel({
           : { ...res.chat, messages: [res.user_message, res.message] },
       );
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
+      const msg = errorText(e);
       toast(msg, "bad");
       if (e instanceof ApiError && e.status === 404) {
         setChat(null);
@@ -175,7 +175,7 @@ export function ChatPanel({
     try {
       setChat(await api.cancelChat(chat.id));
     } catch (e) {
-      toast(e instanceof Error ? e.message : String(e), "bad");
+      toast(errorText(e), "bad");
     }
   };
 
@@ -193,7 +193,7 @@ export function ChatPanel({
       remember(KEYS.chat, id);
       setShowRecent(false);
     } catch (e) {
-      toast(e instanceof Error ? e.message : String(e), "bad");
+      toast(errorText(e), "bad");
       void refreshIndex();
     }
   };
@@ -202,7 +202,7 @@ export function ChatPanel({
     try {
       await api.deleteChat(id);
     } catch (e) {
-      if (!(e instanceof ApiError && e.status === 404)) toast(e instanceof Error ? e.message : String(e), "bad");
+      if (!(e instanceof ApiError && e.status === 404)) toast(errorText(e), "bad");
     }
     if (chat?.id === id) {
       setChat(null);

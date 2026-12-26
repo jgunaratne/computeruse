@@ -1,0 +1,18 @@
+/* ---------- new task ---------- */
+
+.task-form .field p {
+  margin: 4px 0 0;
+}
+.task-options summary {
+  width: max-content;
+  cursor: pointer;
+  color: var(--cu-text-2);
+}
+.task-options > .stack {
+  margin-top: 12px;
+  padding-left: 12px;
+  border-left: 2px solid var(--cu-line);
+}
+.sessions .ws-start-box {
+  width: min(640px, 100%);
+}

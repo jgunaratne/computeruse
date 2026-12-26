@@ -1,5 +1,8 @@
 import type { Outcome, SessionStatus } from "../types";
 
+/** What went wrong, in the words the server or the browser gave. */
+export const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
 export const fmtDuration = (ms: number | null | undefined): string => {
   if (ms == null) return "–";
   const s = ms / 1000;

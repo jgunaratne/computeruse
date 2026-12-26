@@ -16,8 +16,8 @@ This file is read by every agent tool (`GEMINI.md` and `CLAUDE.md` import it via
 - Before saying a UI change is done: `~/git/craft-ds/bin/craft-ds check .` and `~/git/craft-ds/bin/craft-ds probe .` are clean (or explained), `make check` and `make ui-check` pass, screenshots in `proMedium` (Pro (Medium Gray), pro grammar), `pro` (Pro (Dark), pro grammar), `proLight` (Pro (Light), pro grammar), `studio` (Studio (Dark), studio grammar), `studioLight` (Studio (Light), studio grammar), `classic` (Classic, classic grammar) at 1440, 820 px wide were looked at, and the `craft-design-reviewer` agent ran.
 
 ## Console UI invariants
-- Keep `web/package.json` dependency-free beyond `react` and `react-dom` (one project stylesheet `web/src/styles.css` layered on `web/public/vendor/craft-ds/css/craft-ds.css`).
+- Keep `web/package.json` dependency-free beyond `react` and `react-dom` (the project stylesheet, `web/src/styles/index.css` and the files it imports in order, is layered on `web/public/vendor/craft-ds/css/craft-ds.css`).
 - Project CSS animations touch only `transform` and `opacity`; gate project `:hover` rules behind `@media (hover: hover) and (pointer: fine)` and keep `@media (prefers-reduced-motion: reduce)` in step.
-- Keep `web/src/flow/graph.ts` node-card geometry constants (`NODE_W`, `NOTE_W`, `HEADER_H`, `PORT_TOP`, `PORT_ROW`) synchronized with `.flow-node*` in `web/src/styles.css` so SVG wires land cleanly on port dots.
+- Keep `web/src/flow/graph.ts` node-card geometry constants (`NODE_W`, `NOTE_W`, `HEADER_H`, `PORT_TOP`, `PORT_ROW`) synchronized with `.flow-node*` in `web/src/styles/flow.css` so SVG wires land cleanly on port dots.
 - The API has two hand-mirrored clients: when a response changes, update `web/src/types.ts` and `ios/ComputerUse/Core/Models.swift`.
 - Commit only when asked; never push without explicit instruction.

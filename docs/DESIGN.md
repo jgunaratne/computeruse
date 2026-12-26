@@ -38,7 +38,7 @@ The project verifies `proMedium`, `pro`, `proLight`, `studio`, `studioLight`, an
 
 ## Project tokens
 
-Project-specific semantic values use the `--cu-*` prefix in `web/src/styles.css` and derive exclusively from `--craft-*` tokens (switching foreground label swatches between `--craft-label-*` on `[data-craft-dark="true"]` and `--craft-label-*-eye` on `[data-craft-dark="false"]` for WCAG AA contrast):
+Project-specific semantic values use the `--cu-*` prefix in `web/src/styles/base.css` and derive exclusively from `--craft-*` tokens (switching foreground label swatches between `--craft-label-*` on `[data-craft-dark="true"]` and `--craft-label-*-eye` on `[data-craft-dark="false"]` for WCAG AA contrast):
 
 | Token | Value | Purpose |
 |---|---|---|

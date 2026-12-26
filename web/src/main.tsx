@@ -2,7 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { initCraftAppearance } from "./lib/appearance";
-import "./styles.css";
+import "./styles/index.css";
 
 initCraftAppearance();
 

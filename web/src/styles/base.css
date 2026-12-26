@@ -1,0 +1,198 @@
+/* computeruse — Craft Design System (craft-ds v0.16.0) application styles.
+   Loaded after /vendor/craft-ds/css/craft-ds.css.
+   All colours, radii, typography and shadows derive from --craft-* tokens; grammar-specific
+   adaptations key off [data-craft-pro], [data-craft-bevel], [data-craft-round-chips], and
+   [data-craft-dark] — never individual theme IDs or .craft-* selector overrides. */
+
+:root {
+  /* Surface hierarchy mapped onto Craft DS chrome -> dock -> card -> field -> hover */
+  --cu-chrome: var(--craft-chrome);
+  --cu-page: var(--craft-dock);
+  --cu-card: var(--craft-card);
+  --cu-well: var(--craft-field);
+  --cu-hover: var(--craft-hover);
+  --cu-pressed: var(--craft-pressed);
+  --cu-fill: color-mix(in srgb, var(--craft-text) 7%, transparent);
+  --cu-fill-2: color-mix(in srgb, var(--craft-text) 12%, transparent);
+  --cu-line: var(--craft-separator);
+  --cu-line-strong: var(--craft-field-border);
+
+  /* Text hierarchy: readable secondary copy uses --craft-text-dim (AA >= 4.5:1 across dark & light
+     themes); --craft-text-faint is reserved strictly for placeholders and decorative separators. */
+  --cu-text: var(--craft-text);
+  --cu-text-2: var(--craft-text-dim);
+  --cu-text-3: var(--craft-text-dim);
+  --cu-text-faint: var(--craft-text-faint);
+
+  /* Semantic tones (dark-surface defaults; remapped to -eye swatches in light themes below) */
+  --cu-accent: var(--craft-accent);
+  --cu-accent-soft: var(--craft-accent-soft);
+  --cu-accent-text: var(--craft-accent-text);
+  --cu-ok: var(--craft-label-green);
+  --cu-ok-soft: color-mix(in srgb, var(--craft-label-green) 16%, transparent);
+  --cu-warn: var(--craft-warning);
+  --cu-warn-soft: color-mix(in srgb, var(--craft-warning) 16%, transparent);
+  --cu-bad: var(--craft-danger);
+  --cu-bad-soft: color-mix(in srgb, var(--craft-danger) 16%, transparent);
+  --cu-info: var(--craft-label-blue);
+  --cu-info-soft: color-mix(in srgb, var(--craft-label-blue) 16%, transparent);
+  --cu-marker: var(--craft-accent);
+
+  /* Agents flow graph: message port & node-role swatches */
+  --cu-port-text: var(--craft-label-yellow);
+  --cu-port-screen: var(--craft-label-seafoam);
+  --cu-node-computer: var(--craft-label-orange);
+  --cu-node-model: var(--craft-label-blue);
+  --cu-node-critic: var(--craft-label-green);
+  --cu-node-join: var(--craft-label-violet);
+  --cu-node-journal: var(--craft-label-yellow);
+  --cu-note-surface: color-mix(in srgb, var(--craft-label-yellow) 12%, var(--craft-card));
+  --cu-canvas-dot: color-mix(in srgb, var(--craft-text-faint) 28%, transparent);
+
+  /* Layout metrics */
+  --sidebar-w: 44px; /* icons only, like a tool rail */
+  --topbar-h: 0px; /* the nav is a sidebar; below 900px it becomes a top bar and this grows */
+
+  /* Motion. Hover/colour changes use --ease; anything entering or leaving uses --ease-out (starts
+     fast, so the UI reads as responsive); things that move while on screen use --ease-in-out.
+     Budget: press feedback <=160ms, everything else <=250ms. Keyboard-driven changes (step
+     scrubbing, Esc) deliberately do not animate at all. */
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --t-press: 160ms;
+  --t-enter: 200ms;
+  --t-exit: 150ms;
+}
+
+/* Light themes (Pro Light, Pro Light Gray, Studio Light, Warm Light, Canvas, Soft Light, Classic):
+   switch semantic text & port swatches to Craft DS's accessible -eye palette variants. */
+[data-craft-dark="false"] {
+  --cu-ok: var(--craft-label-green-eye);
+  --cu-ok-soft: color-mix(in srgb, var(--craft-label-green-eye) 14%, transparent);
+  --cu-warn: var(--craft-label-orange-eye);
+  --cu-warn-soft: color-mix(in srgb, var(--craft-label-orange-eye) 14%, transparent);
+  --cu-bad: var(--craft-label-red-eye);
+  --cu-bad-soft: color-mix(in srgb, var(--craft-label-red-eye) 14%, transparent);
+  --cu-info: var(--craft-accent-text);
+  --cu-info-soft: color-mix(in srgb, var(--craft-accent) 14%, transparent);
+  --cu-port-text: var(--craft-label-yellow-eye);
+  --cu-port-screen: var(--craft-label-seafoam-eye);
+  --cu-node-computer: var(--craft-label-orange-eye);
+  --cu-node-model: var(--craft-label-blue-eye);
+  --cu-node-critic: var(--craft-label-green-eye);
+  --cu-node-join: var(--craft-label-violet-eye);
+  --cu-node-journal: var(--craft-label-yellow-eye);
+  --cu-note-surface: color-mix(in srgb, var(--craft-label-yellow-eye) 11%, var(--craft-card));
+  --cu-canvas-dot: color-mix(in srgb, var(--craft-text-faint) 34%, transparent);
+}
+
+/* Classic bevel sets --craft-accent-text to white (ink on a navy selection bar); on light
+   panel surfaces use --craft-accent (>10:1 navy contrast) for active icons and info links. */
+[data-craft-bevel="true"] {
+  --cu-accent-text: var(--craft-accent);
+  --cu-info: var(--craft-accent);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+body {
+  margin: 0;
+  font-family: var(--craft-font-sans);
+  font-size: var(--craft-fs-body);
+  line-height: 1.45;
+  color: var(--cu-text);
+  background: var(--cu-page);
+  text-rendering: optimizeLegibility;
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+}
+code,
+.mono {
+  font-family: var(--craft-font-mono);
+  font-size: var(--craft-fs-mono);
+  letter-spacing: 0;
+}
+
+/* Type scale: anchored to --craft-fs-* and --craft-font-scale so XS/S/M/L scales every screen. */
+h1,
+h2,
+h3 {
+  margin: 0;
+  font-weight: 600;
+}
+h1 {
+  font-size: calc(26px * var(--craft-font-scale));
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+  font-weight: 600;
+}
+h2 {
+  font-size: var(--craft-fs-heading);
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+h3 {
+  font-size: var(--craft-fs-small);
+  line-height: 1.4;
+  color: var(--cu-text-3);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-weight: 600;
+}
+[data-craft-pro="true"] h3 {
+  letter-spacing: 0.05em;
+}
+p {
+  margin: 0;
+}
+*:focus-visible {
+  outline: 2px solid var(--craft-accent);
+  outline-offset: 2px;
+  border-radius: var(--craft-radius-sm);
+}
+
+/* Thin, surface-matched scrollbars in the panes that scroll inside the page. */
+.timeline,
+.chat-messages,
+.chat-recent,
+.sidebar,
+.msg-thinking pre,
+.md pre.md-code,
+.flow-palette,
+.flow-inspector-body,
+.flow-log {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--craft-text-faint) 42%, transparent) transparent;
+}
+
+/* Single-line cells: clip with an ellipsis instead of wrapping (pair with a title attribute). */
+.ellipsis {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nowrap {
+  white-space: nowrap;
+}
+.text-warn {
+  color: var(--cu-warn);
+}
+.text-bad {
+  color: var(--cu-bad);
+}

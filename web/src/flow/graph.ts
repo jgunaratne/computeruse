@@ -4,7 +4,7 @@
  * Components never edit a flow in place: they call these helpers and hand the result to the page,
  * which autosaves it. Port positions are computed from fixed layout constants (not measured from the
  * DOM), so wires, hit-testing and the node cards always agree. Keep these constants in step with the
- * `.flow-node*` rules in styles.css.
+ * `.flow-node*` rules in styles/flow.css.
  */
 
 import type { Flow, FlowEdge, FlowNode, FlowNodeTypeSpec, FlowPortType, FlowViewport } from "../types";

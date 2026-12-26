@@ -1,0 +1,433 @@
+/* ---------- chat panel ---------- */
+
+.body {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  align-items: stretch;
+}
+/* The content column is a size container: the session and metrics layouts collapse on *its*
+   width, which the sidebar and the chat panel both take from. */
+.body > main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  container: main / inline-size;
+}
+/* Right-hand assistant dock: matches sidebar chrome surface. */
+.chat-panel {
+  flex: 0 0 400px;
+  width: 400px;
+  position: sticky;
+  top: var(--topbar-h);
+  height: calc(100vh - var(--topbar-h));
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--cu-line);
+  background: var(--cu-chrome);
+  z-index: 10;
+  opacity: 1;
+  transform: translateX(0);
+  transition: opacity var(--t-enter) var(--ease-out), transform var(--t-enter) var(--ease-out);
+}
+@starting-style {
+  .chat-panel {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+}
+.chat-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px 8px 14px;
+  border-bottom: 1px solid var(--cu-line);
+  background: var(--craft-tab-strip);
+  min-height: 42px;
+}
+[data-craft-pro="false"] .chat-head {
+  background: transparent;
+}
+.chat-head .spacer {
+  flex: 1;
+}
+.chat-sub {
+  font-size: var(--craft-fs-unit);
+}
+.chat-recent {
+  max-height: 40%;
+  overflow: auto;
+  border-bottom: 1px solid var(--cu-line);
+  background: var(--cu-card);
+}
+.chat-recent-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px 4px 10px;
+  border-bottom: 1px solid var(--cu-line);
+}
+.chat-recent-row.current {
+  background: var(--craft-accent-soft);
+}
+.chat-recent-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: var(--craft-radius-sm);
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  font-size: var(--craft-fs-body);
+}
+@media (hover: hover) and (pointer: fine) {
+  .chat-recent-open:hover {
+    background: var(--cu-hover);
+  }
+}
+.chat-recent-title {
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-recent-open .dim {
+  font-size: var(--craft-fs-unit);
+}
+.chat-messages {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overscroll-behavior: contain;
+}
+.chat-notice {
+  padding: 9px 12px;
+  border-radius: var(--craft-radius);
+  background: var(--cu-card);
+  border: 1px solid var(--cu-line);
+  font-size: var(--craft-fs-body);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.chat-notice.bad {
+  background: var(--cu-bad-soft);
+  border-color: color-mix(in srgb, var(--cu-bad) 32%, transparent);
+  color: var(--cu-bad);
+}
+.chat-intro {
+  font-size: var(--craft-fs-body);
+  padding: 4px 2px;
+  color: var(--cu-text-2);
+}
+.chat-intro p {
+  margin: 0 0 8px;
+}
+.msg {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 100%;
+}
+.msg .msg-body,
+.msg .msg-error {
+  opacity: 1;
+  transition: opacity var(--t-enter) var(--ease-out), transform var(--t-enter) var(--ease-out);
+}
+@starting-style {
+  .msg .msg-body,
+  .msg .msg-error {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+.msg.user {
+  align-items: flex-end;
+}
+.msg.user .msg-body {
+  background: var(--craft-accent-soft);
+  border: 1px solid var(--craft-accent-border);
+  border-radius: var(--craft-radius) var(--craft-radius) var(--craft-radius-sm) var(--craft-radius);
+  padding: 8px 11px;
+  max-width: 92%;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.msg.assistant .msg-body {
+  background: var(--cu-card);
+  border: 1px solid var(--cu-line);
+  border-radius: var(--craft-radius) var(--craft-radius) var(--craft-radius) var(--craft-radius-sm);
+  padding: 9px 12px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+[data-craft-bevel="true"] .msg.user .msg-body,
+[data-craft-bevel="true"] .msg.assistant .msg-body {
+  border-radius: 0;
+}
+.msg.assistant .msg-body.dim {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.msg.failed .msg-error {
+  color: var(--cu-bad);
+  background: var(--cu-bad-soft);
+  border-radius: var(--craft-radius-sm);
+  padding: 6px 10px;
+  font-size: var(--craft-fs-unit);
+  overflow-wrap: anywhere;
+}
+.msg-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.msg-action {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: var(--craft-radius-sm);
+  background: var(--cu-well);
+  font-size: var(--craft-fs-unit);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  border-left: 2px solid var(--cu-ok);
+}
+.msg-action.failed {
+  border-left-color: var(--cu-bad);
+}
+.msg-action-icon {
+  color: var(--cu-ok);
+  font-size: var(--craft-fs-unit);
+  flex-shrink: 0;
+}
+.msg-action.failed .msg-action-icon {
+  color: var(--cu-bad);
+}
+.msg-action-summary {
+  flex: 1;
+  min-width: 0;
+  font-weight: 500;
+  color: var(--cu-text);
+}
+.msg-action-link {
+  font-family: var(--craft-font-mono);
+  font-size: var(--craft-fs-small);
+  color: var(--cu-info);
+  padding: 1px 6px;
+  border-radius: var(--craft-radius-sm);
+  background: var(--cu-fill-2);
+  transition: background 0.15s var(--ease);
+}
+@media (hover: hover) and (pointer: fine) {
+  .msg-action-link:hover {
+    background: var(--cu-hover);
+  }
+}
+.msg .meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px;
+  font-size: var(--craft-fs-unit);
+  padding: 0 2px;
+}
+.msg-thinking summary {
+  cursor: pointer;
+  color: var(--cu-text-3);
+}
+.msg-thinking pre {
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  max-height: 220px;
+  overflow: auto;
+  background: var(--cu-well);
+  border: 1px solid var(--cu-line);
+  border-radius: var(--craft-radius-sm);
+  white-space: pre-wrap;
+  font-family: var(--craft-font-mono);
+  font-size: var(--craft-fs-unit);
+  color: var(--cu-text-2);
+}
+.chat-composer {
+  border-top: 1px solid var(--cu-line);
+  padding: 10px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--cu-card);
+}
+.chat-ctx {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  font-size: var(--craft-fs-unit);
+}
+.chat-ctx code {
+  font-size: var(--craft-fs-small);
+  padding: 1px 5px;
+  background: var(--cu-well);
+  border-radius: var(--craft-radius-sm);
+}
+.chat-input {
+  min-height: 40px;
+  max-height: 180px;
+  resize: none;
+  font-size: var(--craft-fs-body);
+}
+.chat-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.chat-actions .chat-model {
+  flex: 1;
+  min-width: 0;
+  height: var(--craft-btn-height);
+  font-size: var(--craft-fs-unit);
+  padding-left: 8px;
+}
+.chat-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+@media (max-width: 1180px) {
+  .chat-panel {
+    position: fixed;
+    right: 0;
+    top: var(--topbar-h);
+    bottom: 0;
+    height: auto;
+    width: min(420px, 100vw);
+    box-shadow: var(--craft-window-shadow);
+    z-index: 30;
+  }
+}
+
+/* ---------- markdown (chat replies) ---------- */
+
+.md {
+  font-size: var(--craft-fs-body);
+  line-height: 1.5;
+}
+.md > :first-child {
+  margin-top: 0;
+}
+.md > :last-child {
+  margin-bottom: 0;
+}
+.md p {
+  margin: 0 0 8px;
+}
+.md .md-h {
+  margin: 12px 0 6px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+  text-transform: none;
+  color: var(--cu-text);
+}
+.md h3.md-h {
+  font-size: var(--craft-fs-heading);
+}
+.md h4.md-h {
+  font-size: calc(13.5px * var(--craft-font-scale));
+}
+.md h5.md-h,
+.md h6.md-h {
+  font-size: var(--craft-fs-body);
+  color: var(--cu-text-2);
+}
+.md ul,
+.md ol {
+  margin: 0 0 8px;
+  padding-left: 20px;
+}
+.md li {
+  margin: 2px 0;
+}
+.md li > ul,
+.md li > ol {
+  margin: 2px 0 0;
+}
+.md code {
+  background: var(--cu-well);
+  border-radius: var(--craft-radius-sm);
+  padding: 1px 5px;
+  font-size: var(--craft-fs-mono);
+}
+.md pre.md-code {
+  margin: 0 0 8px;
+  padding: 9px 11px;
+  background: var(--cu-well);
+  border: 1px solid var(--cu-line);
+  border-radius: var(--craft-radius-sm);
+  overflow: auto;
+  position: relative;
+}
+.md pre.md-code code {
+  background: none;
+  border: 0;
+  padding: 0;
+  font-size: var(--craft-fs-mono);
+  white-space: pre;
+}
+.md pre.md-code[data-lang]::after {
+  content: attr(data-lang);
+  position: absolute;
+  top: 4px;
+  right: 8px;
+  font-size: var(--craft-fs-small);
+  color: var(--cu-text-3);
+  font-family: var(--craft-font-sans);
+}
+.md blockquote {
+  margin: 0 0 8px;
+  padding: 2px 0 2px 12px;
+  border-left: 3px solid var(--cu-line-strong);
+  color: var(--cu-text-2);
+}
+.md hr {
+  border: 0;
+  border-top: 1px solid var(--cu-line);
+  margin: 10px 0;
+}
+.md a {
+  color: var(--cu-info);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.md table.md-table {
+  border-collapse: collapse;
+  margin: 0 0 8px;
+  font-size: var(--craft-fs-unit);
+  display: block;
+  overflow-x: auto;
+  max-width: 100%;
+}
+.md table.md-table th,
+.md table.md-table td {
+  border: 1px solid var(--cu-line-strong);
+  padding: 4px 8px;
+  text-align: left;
+  vertical-align: top;
+}
+.md table.md-table th {
+  background: var(--cu-well);
+  font-weight: 600;
+}
