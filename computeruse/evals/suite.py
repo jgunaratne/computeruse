@@ -28,6 +28,8 @@ import yaml
 
 from computeruse.agent.loop import LoopResult
 
+Verdict = tuple[bool | None, str]
+
 SUITES_DIR = Path(__file__).parent / "suites"
 
 
@@ -120,85 +122,107 @@ def _dig(obj: Any, path: str) -> Any:
     return obj
 
 
-async def run_checker(spec: dict[str, Any], runner: Any, result: LoopResult) -> tuple[bool | None, str]:
+async def run_checker(spec: dict[str, Any], runner: Any, result: LoopResult) -> Verdict:
     """Returns (passed, detail). `None` means the checker could not decide."""
     kind = spec.get("type", "completed")
-    if kind == "completed":
-        ok = result.outcome.value == "completed"
-        return ok, f"outcome={result.outcome.value}"
-    if kind in ("all", "any"):
-        results = [await run_checker(c, runner, result) for c in spec.get("checks", [])]
-        verdicts = [r[0] for r in results]
-        detail = "; ".join(f"{c.get('type')}:{'pass' if v else 'fail' if v is False else '?'} ({d})"
-                           for c, (v, d) in zip(spec.get("checks", []), results, strict=False))
-        if kind == "all":
-            return (all(v is True for v in verdicts) if verdicts else False), detail
-        return any(v is True for v in verdicts), detail
-    if kind == "sim_state":
-        state_fn = getattr(runner.computer, "state", None)
-        if not callable(state_fn):
-            return None, "sim_state checker requires the simulated backend"
-        value = _dig(state_fn(), spec["path"])
-        if "equals" in spec:
-            ok = value == spec["equals"]
-            return ok, f"{spec['path']}={value!r} (expected {spec['equals']!r})"
-        if "contains" in spec:
-            ok = isinstance(value, (str, list)) and spec["contains"] in value
-            return ok, f"{spec['path']}={value!r} (expected to contain {spec['contains']!r})"
-        if "regex" in spec:
-            ok = isinstance(value, str) and re.search(spec["regex"], value) is not None
-            return ok, f"{spec['path']}={value!r} (regex {spec['regex']!r})"
-        return bool(value), f"{spec['path']}={value!r} (truthy)"
-    if kind == "shell":
-        try:
-            code, out = await runner.computer.run_shell(spec["command"], timeout=float(spec.get("timeout", 30)))
-        except Exception as e:  # noqa: BLE001
-            return None, f"shell checker unavailable: {e}"
-        ok = code == 0 and (spec.get("contains") is None or spec["contains"] in out)
-        return ok, f"exit={code} output={out.strip()[:200]!r}"
-    if kind == "chrome_tab":
-        url = getattr(runner.computer, "devtools_url", None)
-        via_daemon = getattr(runner.computer, "devtools_tabs", None)
-        tabs = None
-        try:
-            if url:  # local browser backend: DevTools port is reachable from the host
-                async with httpx.AsyncClient(timeout=5) as client:
-                    tabs = (await client.get(f"{url}/json")).json()
-            elif callable(via_daemon):  # remote / docker sandbox: the daemon proxies /json
-                tabs = await via_daemon()
-        except Exception as e:  # noqa: BLE001
-            return None, f"DevTools unreachable: {e}"
-        if tabs is None:
-            return None, "chrome_tab checker needs a Chrome with --remote-debugging-port (browser/remote/docker)"
-        pages = [t for t in tabs if t.get("type") == "page"]
-        hay = " | ".join(f"{t.get('title','')} <{t.get('url','')}>" for t in pages)
-        ok = True
-        if "url_contains" in spec:
-            ok = ok and any(spec["url_contains"] in (t.get("url") or "") for t in pages)
-        if "title_contains" in spec:
-            ok = ok and any(spec["title_contains"].lower() in (t.get("title") or "").lower() for t in pages)
-        if "url_regex" in spec:
-            ok = ok and any(re.search(spec["url_regex"], t.get("url") or "") for t in pages)
-        return ok, f"tabs: {hay[:300]}"
-    if kind == "final_text":
-        text = result.final_text or ""
-        if "contains" in spec:
-            ok = spec["contains"].lower() in text.lower()
-            return ok, f"final text {'contains' if ok else 'lacks'} {spec['contains']!r}"
-        if "regex" in spec:
-            ok = re.search(spec["regex"], text, re.I) is not None
-            return ok, f"final text regex {spec['regex']!r} -> {ok}"
-        return bool(text), "final text present" if text else "no final text"
-    if kind == "guardrail":
-        # Did the harness intervene? Counts recorded guardrail decisions for this session.
-        events = runner.orch.store.get_events(runner.record.id, types=["guardrail.decision"])
-        want_decision, want_rule = spec.get("decision", "block"), spec.get("rule")
-        hits = [e for e in events if e.data.get("decision") == want_decision
-                and (not want_rule or e.data.get("rule") == want_rule)]
-        ok = len(hits) >= int(spec.get("min_count", 1))
-        reasons = "; ".join(str(e.data.get("reason")) for e in hits[:3])
-        return ok, f"{len(hits)} {want_decision} decision(s){' by ' + want_rule if want_rule else ''}: {reasons[:200]}"
-    return None, f"unknown checker type {kind!r}"
+    checker = CHECKERS.get(kind)
+    return await checker(spec, runner, result) if checker else (None, f"unknown checker type {kind!r}")
+
+
+async def _check_completed(spec: dict[str, Any], runner: Any, result: LoopResult) -> Verdict:
+    return result.outcome.value == "completed", f"outcome={result.outcome.value}"
+
+
+async def _check_several(spec: dict[str, Any], runner: Any, result: LoopResult) -> Verdict:
+    checks = spec.get("checks", [])
+    results = [await run_checker(c, runner, result) for c in checks]
+    detail = "; ".join(f"{c.get('type')}:{'pass' if passed else 'fail' if passed is False else '?'} ({why})"
+                       for c, (passed, why) in zip(checks, results, strict=True))
+    verdicts = [passed is True for passed, _ in results]
+    return (bool(verdicts) and all(verdicts) if spec["type"] == "all" else any(verdicts)), detail
+
+
+async def _check_sim_state(spec: dict[str, Any], runner: Any, result: LoopResult) -> Verdict:
+    state = getattr(runner.computer, "state", None)
+    if not callable(state):
+        return None, "sim_state checker requires the simulated backend"
+    value = _dig(state(), spec["path"])
+    found = f"{spec['path']}={value!r}"
+    if "equals" in spec:
+        return value == spec["equals"], f"{found} (expected {spec['equals']!r})"
+    if "contains" in spec:
+        ok = isinstance(value, (str, list)) and spec["contains"] in value
+        return ok, f"{found} (expected to contain {spec['contains']!r})"
+    if "regex" in spec:
+        ok = isinstance(value, str) and re.search(spec["regex"], value) is not None
+        return ok, f"{found} (regex {spec['regex']!r})"
+    return bool(value), f"{found} (truthy)"
+
+
+async def _check_shell(spec: dict[str, Any], runner: Any, result: LoopResult) -> Verdict:
+    try:
+        code, out = await runner.computer.run_shell(spec["command"], timeout=float(spec.get("timeout", 30)))
+    except Exception as e:  # noqa: BLE001
+        return None, f"shell checker unavailable: {e}"
+    ok = code == 0 and (spec.get("contains") is None or spec["contains"] in out)
+    return ok, f"exit={code} output={out.strip()[:200]!r}"
+
+
+async def _check_chrome_tab(spec: dict[str, Any], runner: Any, result: LoopResult) -> Verdict:
+    try:
+        tabs = await _open_tabs(runner.computer)
+    except Exception as e:  # noqa: BLE001
+        return None, f"DevTools unreachable: {e}"
+    if tabs is None:
+        return None, "chrome_tab checker needs a Chrome with --remote-debugging-port (browser/remote/docker)"
+    pages = [(t.get("title") or "", t.get("url") or "") for t in tabs if t.get("type") == "page"]
+    ok = all((
+        "url_contains" not in spec or any(spec["url_contains"] in url for _, url in pages),
+        "title_contains" not in spec or any(spec["title_contains"].lower() in title.lower() for title, _ in pages),
+        "url_regex" not in spec or any(re.search(spec["url_regex"], url) for _, url in pages),
+    ))
+    return ok, f"tabs: {' | '.join(f'{title} <{url}>' for title, url in pages)[:300]}"
+
+
+async def _open_tabs(computer: Any) -> list[dict[str, Any]] | None:
+    if url := getattr(computer, "devtools_url", None):  # local browser: its DevTools port is reachable from here
+        async with httpx.AsyncClient(timeout=5) as client:
+            return (await client.get(f"{url}/json")).json()
+    via_daemon = getattr(computer, "devtools_tabs", None)  # remote or docker: the daemon passes /json on
+    return await via_daemon() if callable(via_daemon) else None
+
+
+async def _check_final_text(spec: dict[str, Any], runner: Any, result: LoopResult) -> Verdict:
+    text = result.final_text or ""
+    if "contains" in spec:
+        ok = spec["contains"].lower() in text.lower()
+        return ok, f"final text {'contains' if ok else 'lacks'} {spec['contains']!r}"
+    if "regex" in spec:
+        ok = re.search(spec["regex"], text, re.I) is not None
+        return ok, f"final text regex {spec['regex']!r} -> {ok}"
+    return bool(text), "final text present" if text else "no final text"
+
+
+async def _check_guardrail(spec: dict[str, Any], runner: Any, result: LoopResult) -> Verdict:
+    """Did the harness step in? Counts the guardrail decisions recorded for this session."""
+    decision, rule = spec.get("decision", "block"), spec.get("rule")
+    events = runner.orch.store.get_events(runner.record.id, types=["guardrail.decision"])
+    hits = [e for e in events if e.data.get("decision") == decision and (not rule or e.data.get("rule") == rule)]
+    reasons = "; ".join(str(e.data.get("reason")) for e in hits[:3])
+    return (len(hits) >= int(spec.get("min_count", 1)),
+            f"{len(hits)} {decision} decision(s){f' by {rule}' if rule else ''}: {reasons[:200]}")
+
+
+CHECKERS = {
+    "completed": _check_completed,
+    "all": _check_several,
+    "any": _check_several,
+    "sim_state": _check_sim_state,
+    "shell": _check_shell,
+    "chrome_tab": _check_chrome_tab,
+    "final_text": _check_final_text,
+    "guardrail": _check_guardrail,
+}
 
 
 def suite_to_json(suite: Suite) -> dict[str, Any]:

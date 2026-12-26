@@ -15,6 +15,7 @@ from __future__ import annotations
 import calendar
 import datetime as dt
 import re
+from collections.abc import Callable
 from enum import Enum
 from typing import Any, Literal
 
@@ -207,69 +208,72 @@ def _parse_hhmm(time_of_day: str) -> tuple[int, int]:
 
 
 def compute_next_run(trigger: ScheduleTrigger, now_ts: float | None = None) -> float | None:
-    """Compute the next execution timestamp (epoch seconds) in local server time."""
-    now = dt.datetime.fromtimestamp(now_ts if now_ts is not None else dt.datetime.now().timestamp())
-    hour, minute = _parse_hhmm(trigger.time_of_day)
+    """The next time to run (epoch seconds, server's local time), or None when there is none left."""
+    now = dt.datetime.fromtimestamp(now_ts) if now_ts is not None else dt.datetime.now()
+    end = _parse_date(trigger.end_date)
+    if end is not None:
+        end = end.replace(hour=23, minute=59, second=59)
+        if now >= end:
+            return None
+    candidate = NEXT_RUN[trigger.frequency](trigger, now)
+    return None if end is not None and candidate > end else candidate.timestamp()
 
-    if trigger.end_date:
-        try:
-            end_dt = dt.datetime.strptime(trigger.end_date, "%Y-%m-%d").replace(hour=23, minute=59, second=59)
-            if now >= end_dt:
-                return None
-        except ValueError:
-            end_dt = None
-    else:
-        end_dt = None
 
-    f = trigger.frequency
-    if f == ScheduleFrequency.HOURLY:
-        candidate = now.replace(minute=trigger.minute_of_hour, second=0, microsecond=0)
-        if candidate <= now:
-            candidate += dt.timedelta(hours=1)
-    elif f == ScheduleFrequency.DAILY:
-        candidate = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
-        if candidate <= now:
-            candidate += dt.timedelta(days=1)
-    elif f == ScheduleFrequency.WEEKLY:
-        # Convert Sunday=0..Saturday=6 into Python weekday (Monday=0..Sunday=6)
-        allowed_sun0 = set(trigger.days_of_week or WEEKDAYS)
-        candidate = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
-        for offset in range(8):
-            probe = candidate + dt.timedelta(days=offset)
-            sun0 = (probe.weekday() + 1) % 7
-            if sun0 in allowed_sun0 and probe > now:
-                candidate = probe
-                break
-        else:
-            candidate = now + dt.timedelta(days=1)
-    elif f == ScheduleFrequency.MONTHLY:
-        year, month = now.year, now.month
-        last_day = calendar.monthrange(year, month)[1]
-        day = min(trigger.day_of_month, last_day)
-        candidate = now.replace(day=day, hour=hour, minute=minute, second=0, microsecond=0)
-        if candidate <= now:
-            if month == 12:
-                year, month = year + 1, 1
-            else:
-                month += 1
-            last_day = calendar.monthrange(year, month)[1]
-            day = min(trigger.day_of_month, last_day)
-            candidate = candidate.replace(year=year, month=month, day=day)
-    else:  # ONCE
-        if trigger.run_date:
-            try:
-                d = dt.datetime.strptime(trigger.run_date, "%Y-%m-%d")
-                candidate = d.replace(hour=hour, minute=minute, second=0, microsecond=0)
-            except ValueError:
-                candidate = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
-        else:
-            candidate = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
-            if candidate <= now:
-                candidate += dt.timedelta(days=1)
-
-    if end_dt is not None and candidate > end_dt:
+def _parse_date(text: str | None) -> dt.datetime | None:
+    try:
+        return dt.datetime.strptime(text, "%Y-%m-%d") if text else None
+    except ValueError:
         return None
-    return candidate.timestamp()
+
+
+def _at_run_time(trigger: ScheduleTrigger, day: dt.datetime) -> dt.datetime:
+    hour, minute = _parse_hhmm(trigger.time_of_day)
+    return day.replace(hour=hour, minute=minute, second=0, microsecond=0)
+
+
+def _next_hourly(trigger: ScheduleTrigger, now: dt.datetime) -> dt.datetime:
+    candidate = now.replace(minute=trigger.minute_of_hour, second=0, microsecond=0)
+    return candidate if candidate > now else candidate + dt.timedelta(hours=1)
+
+
+def _next_daily(trigger: ScheduleTrigger, now: dt.datetime) -> dt.datetime:
+    candidate = _at_run_time(trigger, now)
+    return candidate if candidate > now else candidate + dt.timedelta(days=1)
+
+
+def _next_weekly(trigger: ScheduleTrigger, now: dt.datetime) -> dt.datetime:
+    days = set(trigger.days_of_week or WEEKDAYS)  # Sunday = 0
+    for offset in range(8):
+        candidate = _at_run_time(trigger, now) + dt.timedelta(days=offset)
+        if candidate.isoweekday() % 7 in days and candidate > now:
+            return candidate
+    return now + dt.timedelta(days=1)
+
+
+def _next_monthly(trigger: ScheduleTrigger, now: dt.datetime) -> dt.datetime:
+    def in_month(year: int, month: int) -> dt.datetime:
+        last_day = calendar.monthrange(year, month)[1]  # the 31st means the 30th in June
+        return _at_run_time(trigger, now.replace(year=year, month=month, day=min(trigger.day_of_month, last_day)))
+
+    candidate = in_month(now.year, now.month)
+    if candidate > now:
+        return candidate
+    return in_month(now.year + 1, 1) if now.month == 12 else in_month(now.year, now.month + 1)
+
+
+def _next_once(trigger: ScheduleTrigger, now: dt.datetime) -> dt.datetime:
+    if not trigger.run_date:
+        return _next_daily(trigger, now)
+    return _at_run_time(trigger, _parse_date(trigger.run_date) or now)
+
+
+NEXT_RUN: dict[ScheduleFrequency, Callable[[ScheduleTrigger, dt.datetime], dt.datetime]] = {
+    ScheduleFrequency.HOURLY: _next_hourly,
+    ScheduleFrequency.DAILY: _next_daily,
+    ScheduleFrequency.WEEKLY: _next_weekly,
+    ScheduleFrequency.MONTHLY: _next_monthly,
+    ScheduleFrequency.ONCE: _next_once,
+}
 
 
 # -- Suggested Starter Schedules -------------------------------------------------------------------
