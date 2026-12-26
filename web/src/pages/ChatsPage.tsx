@@ -536,7 +536,7 @@ function StepLine({ step }: { step: Step }) {
   const denied = ex?.blocked || ex?.rejected;
   return (
     <div className={classNames("chats-step", ex && !ex.ok && "failed")}>
-      <span className="craft-icon craft-icon-sm" data-craft-icon={!ex ? "clock" : ex.ok ? "check" : "x"} aria-hidden="true" />
+      <span className="craft-icon craft-icon-sm chats-mark" data-craft-icon={!ex ? "clock" : ex.ok ? "check" : "x"} aria-hidden="true" />
       <span>
         {step.description}
         {denied ? <span className="dim"> · not allowed</span> : ex && !ex.ok && <span className="bad"> · {ex.error ?? "failed"}</span>}

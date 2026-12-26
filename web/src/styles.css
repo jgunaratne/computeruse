@@ -3763,7 +3763,7 @@ body.flow-dragging .flow-node-head {
   color: var(--cu-text-2);
   overflow-wrap: anywhere;
 }
-.chats-step.failed .craft-icon {
+.chats-step.failed .chats-mark {
   color: var(--cu-bad);
 }
 .chats-screen {
