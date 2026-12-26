@@ -239,6 +239,8 @@ class SessionRunner:
             c.cancel()
             if self.task and self.loop is None:  # still booting: abort the boot
                 self.task.cancel()
+            if interrupt := getattr(self.model, "interrupt", None):
+                interrupt()
         elif command in ("approve", "reject"):
             approval_id = payload.get("approval_id") or c.pending_approval_id
             if not approval_id or not c.resolve_approval(approval_id, command == "approve"):

@@ -10,6 +10,7 @@ import logging
 import uuid
 from typing import Any
 
+from computeruse.agent.external import ExternalModelClient
 from computeruse.agent.guardrails import GuardrailPolicy, TerminalCommands
 from computeruse.agent.loop import RunConfig
 from computeruse.agent.model import (
@@ -26,6 +27,7 @@ from computeruse.config import Settings
 from computeruse.flows.engine import FlowService
 from computeruse.schedules.engine import ScheduleService
 from computeruse.server.chat import ChatService
+from computeruse.server.external import ExternalAgents
 from computeruse.server.runner import Checker, SessionRunner
 from computeruse.server.threads import ThreadService
 from computeruse.telemetry.bus import EventBus
@@ -50,6 +52,7 @@ class Orchestrator:
         self.chat = ChatService(self)
         self.threads = ThreadService(self)
         self.flows = FlowService(self)
+        self.external = ExternalAgents(self)
         self.schedules = ScheduleService(self)
         self.runners: dict[str, SessionRunner] = {}
         self._desktop_lock = asyncio.Lock()
@@ -86,6 +89,8 @@ class Orchestrator:
         )
 
     def make_model(self, name: str, computer: Computer, script: list[dict[str, Any]] | None = None) -> ModelClient:
+        if name == ExternalModelClient.name:
+            return ExternalModelClient()
         if name == "scripted":
             if not script:
                 raise ValueError("model 'scripted' requires a script (pick a demo task or provide one)")

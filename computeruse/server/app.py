@@ -20,6 +20,7 @@ from computeruse import __version__
 from computeruse.config import Settings, get_settings
 from computeruse.server.access import AccessGate, access_url, is_loopback
 from computeruse.server.flow_routes import router as flow_router
+from computeruse.server.mcp import router as mcp_router
 from computeruse.server.orchestrator import Orchestrator
 from computeruse.server.routes import router
 from computeruse.server.schedule_routes import router as schedule_router
@@ -67,6 +68,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(flow_router)
     app.include_router(schedule_router)
     app.include_router(thread_router)
+    app.include_router(mcp_router)
 
     @app.exception_handler(ValueError)
     async def _value_error(_: Request, exc: ValueError) -> JSONResponse:

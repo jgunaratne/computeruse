@@ -94,7 +94,7 @@ export function SessionPage({ id, computers }: { id: string; computers: Map<stri
         stream={stream}
         timeline={timeline}
         computer={computers.get(session.backend) ?? session.backend}
-        model={session.model}
+        model={session.model === "external" ? "an outside agent" : session.model}
         moment={moment}
         tools={
           selectedStep && (
