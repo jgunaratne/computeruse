@@ -20,8 +20,8 @@ from computeruse.agent import providers
 from computeruse.agent.antigravity import parse_model_configs
 from computeruse.config import Settings
 from computeruse.server.app import create_app
-from computeruse.server.chat import (
-    CHAT_SYSTEM,
+from computeruse.server.chat_controls import CHAT_SYSTEM
+from computeruse.server.session_context import (
     CONTEXT_MARKER,
     MAX_CONTEXT_CHARS,
     MAX_CONTEXT_LINES,

@@ -200,8 +200,9 @@ def get_events(request: Request, session_id: str, after: int = Query(-1),
     orch = _orch(request)
     if not orch.get_session(session_id):
         raise HTTPException(404, "unknown session")
-    wanted = set(types.split(",")) if types else None
-    return [e.to_wire() for e in orch.events(session_id, after_seq=after) if not wanted or e.type.value in wanted]
+    wanted = types.split(",") if types else None
+    events = orch.store.get_events(session_id, after_seq=after, types=wanted)
+    return JSONResponse([e.to_wire() for e in events])  # already plain JSON: skip FastAPI's walk over every value
 
 
 @router.get("/sessions/{session_id}/frames/{seq}.png")

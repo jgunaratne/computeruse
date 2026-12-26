@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import asyncio
 import base64
-import json
 import logging
 import time
 import uuid
@@ -32,7 +31,15 @@ from computeruse.agent.antigravity import (
 )
 from computeruse.agent.model import ModelError
 from computeruse.computer.actions import describe_action, parse_action
-from computeruse.telemetry.events import Event, EventType, SessionRecord, Usage
+from computeruse.server.chat_controls import (
+    CHAT_SYSTEM,
+    COMPUTER_ACTIONS,
+    CONTROL_COMMANDS,
+    ChatActionExecution,
+    extract_control_calls,
+)
+from computeruse.server.session_context import CONTEXT_MARKER, clip, latest_frame, session_context
+from computeruse.telemetry.events import SessionRecord, Usage
 
 if TYPE_CHECKING:
     import httpx
@@ -42,155 +49,8 @@ if TYPE_CHECKING:
 log = logging.getLogger("computeruse.chat")
 
 CHAT_TAG = "chat"
-MAX_CONTEXT_LINES = 60  # newest timeline entries attached per message
-MAX_CONTEXT_CHARS = 6000
-MAX_LINE_CHARS = 300
 MAX_THINKING_CHARS = 4000
 MAX_TOOL_ROUNDS = 4
-CONTEXT_MARKER = "[Session context"
-
-CONTROL_COMMANDS = {
-    "pause": "pause",
-    "pause_session": "pause",
-    "resume": "resume",
-    "resume_session": "resume",
-    "step": "step",
-    "cancel": "cancel",
-    "stop": "cancel",
-    "stop_session": "cancel",
-    "instruct": "instruct",
-    "instruction": "instruct",
-    "budget": "budget",
-    "approve": "approve",
-    "reject": "reject",
-    "take_control": "take_control",
-    "release_control": "release_control",
-    "start_session": "start_session",
-    "create_session": "start_session",
-    "create_schedule": "create_schedule",
-    "schedule": "create_schedule",
-}
-
-COMPUTER_ACTIONS = {
-    "click": "left_click",
-    "left_click": "left_click",
-    "right_click": "right_click",
-    "middle_click": "middle_click",
-    "double_click": "double_click",
-    "triple_click": "triple_click",
-    "mouse_move": "mouse_move",
-    "type": "type",
-    "key": "key",
-    "press_hotkey": "key",
-    "hotkey": "key",
-    "scroll": "scroll",
-    "scroll_at": "scroll",
-    "drag": "left_click_drag",
-    "left_click_drag": "left_click_drag",
-    "left_mouse_down": "left_mouse_down",
-    "left_mouse_up": "left_mouse_up",
-    "wait": "wait",
-    "screenshot": "screenshot",
-}
-
-CHAT_SYSTEM = """\
-You are the assistant built into the computeruse console, a tool for running and supervising a \
-computer-use agent: a model that operates a browser or a desktop by looking at screenshots and \
-clicking, typing and scrolling, one step at a time, under guardrails and budgets (max steps, \
-duration, cost), with a human who can pause, instruct, approve, take over the mouse and keyboard, \
-or cancel.
-
-You can answer questions, give advice, supervise the running agent, and directly control the \
-computer and sessions on the user's behalf.
-
-To perform actions, include one or more JSON command or action blocks in your reply. You may \
-include a brief sentence of narration before or alongside the blocks.
-
-### Available Controls:
-
-1. Direct Computer Actions (interact directly with the active session's computer):
-   - {"action": "click", "coordinate": [x, y]} — click at coordinates
-   - {"action": "right_click", "coordinate": [x, y]} — right click at coordinates
-   - {"action": "double_click", "coordinate": [x, y]} — double click
-   - {"action": "triple_click", "coordinate": [x, y]} — triple click
-   - {"action": "mouse_move", "coordinate": [x, y]} — move mouse pointer
-   - {"action": "type", "text": "..."} — type text
-   - {"action": "key", "key": "Return"} — press a key or shortcut (e.g. "Return", "Escape", "ctrl+a", "BackSpace")
-   - {"action": "scroll", "coordinate": [x, y], "delta_x": 0, "delta_y": -100} — scroll at coordinates
-   - {"action": "drag", "start_coordinate": [x1, y1], "end_coordinate": [x2, y2]} — click and drag
-   - {"action": "wait", "duration": 1.0} — wait specified seconds
-   - {"action": "screenshot"} — take and inspect the latest screenshot
-   Coordinates must be within the display resolution (e.g. 1024×768 or 1280×800) given in the session context.
-
-2. Agent & Session Lifecycle:
-   - {"command": "pause"} — pause the running agent loop
-   - {"command": "resume"} — resume the agent loop
-   - {"command": "step"} — step the agent forward by 1 step
-   - {"command": "cancel"} — cancel/stop the session
-   - {"command": "instruct", "text": "..."} — provide steering instructions for the agent's next turn
-   - {"command": "budget", "max_steps": N} — adjust limits (max_steps, max_duration_s, max_cost_usd)
-   - {"command": "approve"} / {"command": "reject"} — approve or reject a pending approval
-   - {"command": "take_control"} / {"command": "release_control", "resume": true} — operator takeover
-
-3. Session Launch & Scheduled Automation:
-   - {"command": "start_session", "task": "...", "backend": "browser"} — launch a new session (backend: "browser" | "desktop" | "simulated")
-   - {"command": "create_schedule", "title": "...", "plan": "...", "target_kind": "antigravity_chat", "frequency": "daily", "time_of_day": "09:00"} — create a recurring or one-off scheduled task (target_kind: "antigravity_chat" | "session" | "flow"; frequency: "hourly" | "daily" | "weekly" | "monthly" | "once")
-
-### Interaction Protocol:
-- If asked to act, emit the corresponding command/action JSON.
-- If you execute computer actions, you will receive the execution results and updated screenshot in the next turn so you can observe the outcome.
-- When all actions are complete or when asked a general question, reply with your final explanation and no further action blocks.
-- Be concise, direct, and helpful. Use Markdown.
-"""
-
-
-def extract_control_calls(text: str) -> list[dict[str, Any]]:
-    """Find command and computer action objects in the model reply."""
-    decoder = json.JSONDecoder()
-    calls: list[dict[str, Any]] = []
-    i = 0
-    while i < len(text):
-        if text[i] in "{[":
-            try:
-                obj, end = decoder.raw_decode(text, i)
-                i = end
-                items = obj if isinstance(obj, list) else [obj]
-                for item in items:
-                    if isinstance(item, dict):
-                        cmd = str(item.get("command", "")).lower()
-                        act = str(item.get("action", "")).lower()
-                        if cmd in CONTROL_COMMANDS:
-                            calls.append(item)
-                        elif act in COMPUTER_ACTIONS:
-                            calls.append(item)
-                continue
-            except ValueError:
-                pass
-        i += 1
-    return calls
-
-
-@dataclass
-class ChatActionExecution:
-    type: str  # "command" | "action"
-    name: str  # e.g. "click", "pause", "start_session"
-    params: dict[str, Any]
-    ok: bool
-    summary: str
-    error: str | None = None
-    session_id: str | None = None
-
-    def to_json(self) -> dict[str, Any]:
-        return {
-            "type": self.type,
-            "name": self.name,
-            "params": self.params,
-            "ok": self.ok,
-            "summary": self.summary,
-            "error": self.error,
-            "session_id": self.session_id,
-        }
-
 
 class ChatError(Exception):
     """A chat request that cannot be served; `status` is the HTTP status the API should return."""
@@ -198,122 +58,6 @@ class ChatError(Exception):
     def __init__(self, status: int, message: str) -> None:
         super().__init__(message)
         self.status = status
-
-
-# -- session context -------------------------------------------------------------------------------
-
-
-def describe_event(e: Event) -> str | None:
-    """One timeline line for the chat model, or None for entries that carry nothing worth telling."""
-    d, t = e.data, e.type
-    if t == EventType.SESSION_STARTED:
-        disp = d.get("display") or {}
-        size = f", display {disp['width']}×{disp['height']}" if disp.get("width") and disp.get("height") else ""
-        return f"Session started on the {d.get('backend', '?')} backend with model {d.get('model', '?')}{size}"
-    if t == EventType.SESSION_ENDED:
-        out = f"Session ended: {d.get('outcome', '?')}"
-        if d.get("reason"):
-            out += f" — {d['reason']}"
-        if d.get("final_text"):
-            out += f". Agent's final message: {d['final_text']}"
-        return out
-    if t == EventType.SESSION_PAUSED:
-        return f"Session paused (after step {d.get('step')})"
-    if t == EventType.SESSION_RESUMED:
-        return f"Session resumed (step {d.get('step')})"
-    if t == EventType.TURN_STARTED:
-        if d.get("phase") == "eval_check":
-            return f"Eval check {'passed' if d.get('passed') else 'failed'}: {d.get('detail') or ''}".rstrip(": ")
-        return None
-    if t == EventType.ASSISTANT_TEXT:
-        return f"Agent: {d.get('text', '')}"
-    if t == EventType.GUARDRAIL_DECISION:
-        if d.get("decision") in (None, "allow"):
-            return None
-        rule = f" (rule {d['rule']})" if d.get("rule") else ""
-        return f"Guardrail {d['decision']}{rule} at step {d.get('step')}: {d.get('reason') or ''}".rstrip(": ")
-    if t == EventType.APPROVAL_REQUESTED:
-        return f"Approval requested for step {d.get('step')}: {d.get('description') or d.get('kind')}"
-    if t == EventType.APPROVAL_RESOLVED:
-        return f"Approval {'granted' if d.get('approved') else 'rejected'} for step {d.get('step')}"
-    if t == EventType.ACTION_EXECUTED:
-        desc = d.get("description") or d.get("kind") or "action"
-        if d.get("blocked"):
-            status = f"blocked: {d.get('error')}"
-        elif d.get("rejected"):
-            status = "rejected by the user"
-        elif d.get("ok"):
-            status = "ok"
-            if "screen_changed" in d:
-                status += ", screen changed" if d["screen_changed"] else ", screen unchanged"
-        else:
-            status = f"failed: {d.get('error') or 'unknown error'}"
-        if d.get("output"):
-            status += f"; output: {d['output']}"
-        return f"Step {d.get('step')}: {desc} — {status}"
-    if t == EventType.STUCK_NUDGED:
-        return f"Stuck: '{d.get('description')}' repeated {d.get('repeats')}×; the agent was nudged to try something else"
-    if t == EventType.USER_INSTRUCTION:
-        return f"Operator instruction to the agent: {d.get('text', '')}"
-    if t == EventType.MANUAL_ACTION:
-        status = "ok" if d.get("ok") else f"failed: {d.get('error')}"
-        return f"Operator performed: {d.get('description') or d.get('kind')} — {status}"
-    if t == EventType.OPERATOR_CONTROL:
-        if d.get("state") == "taken":
-            return "Operator took control of the mouse and keyboard"
-        return "Operator released control" + (" and resumed the agent" if d.get("resumed") else "")
-    if t == EventType.BUDGET_CHANGED:
-        changes = ", ".join(f"{k}={v}" for k, v in (d.get("changes") or {}).items())
-        return f"Budget changed: {changes}"
-    if t == EventType.ERROR:
-        return f"Error ({d.get('where', '?')}): {d.get('message', '')}"
-    return None  # turn.started, model.called, model.retry, action.proposed, frame, preview: noise for a reader
-
-
-def latest_frame(events: list[Event]) -> int | None:
-    """Sequence number of the newest full-screen frame among `events` (zoom crops only as a last resort)."""
-    full = [int(e.data["seq"]) for e in events if e.type == EventType.FRAME and e.data.get("seq") is not None
-            and e.data.get("kind") != "zoom"]
-    if full:
-        return full[-1]
-    crops = [int(e.data["seq"]) for e in events if e.type == EventType.FRAME and e.data.get("seq") is not None]
-    return crops[-1] if crops else None
-
-
-def _clip(s: str, n: int) -> str:
-    s = " ".join(s.split())
-    return s if len(s) <= n else s[: n - 1] + "…"
-
-
-def session_context(rec: SessionRecord, events: list[Event], *, first: bool, screenshot: str | None) -> str:
-    """The context block appended to a user message.
-
-    `events` are the session's entries the chat has not seen yet; `first` adds the task header the first
-    time the session is attached; `screenshot` is the caption of an attached image, or None.
-    """
-    head = f"{CONTEXT_MARKER}: session {rec.id} · {rec.status.value} · {rec.steps} steps, {rec.turns} turns]"
-    lines: list[str] = []
-    if first:
-        lines.append(f"Task: {_clip(rec.task, 1000)}")
-        lines.append(f"Backend: {rec.backend} · model: {rec.model}")
-    entries = [_clip(line, MAX_LINE_CHARS) for line in (describe_event(e) for e in events) if line]
-    omitted = max(0, len(entries) - MAX_CONTEXT_LINES)
-    entries = entries[len(entries) - MAX_CONTEXT_LINES:] if omitted else entries
-    while entries and sum(len(x) + 1 for x in entries) > MAX_CONTEXT_CHARS:
-        entries.pop(0)
-        omitted += 1
-    if omitted:
-        lines.append(f"(… {omitted} earlier entries omitted)")
-    if entries:
-        lines.append("Timeline" + (" since your previous reply:" if not first else ":"))
-        lines.extend(f"- {x}" for x in entries)
-    elif not first:
-        lines.append("No new timeline entries since your previous reply.")
-    else:
-        lines.append("No timeline entries yet.")
-    if screenshot:
-        lines.append(f"[screenshot attached: {screenshot}]")
-    return "\n".join([head, *lines])
 
 
 # -- chats -------------------------------------------------------------------------------------------
@@ -522,7 +266,7 @@ class ChatService:
                                 model=target.id, model_label=target.label, pending=True)
         chat.messages.extend([user, assistant])
         chat.model = target
-        chat.title = chat.title or _clip(text.splitlines()[0], 60)
+        chat.title = chat.title or clip(text.splitlines()[0], 60)
         chat.updated_at = now
         chat.changed.clear()
         chat.task = asyncio.create_task(
@@ -590,7 +334,7 @@ class ChatService:
                     )
                     return ChatActionExecution(
                         type="command", name="start_session", params=call, ok=True,
-                        summary=f"started session {rec.id[:8]} ({backend}) for task: {_clip(task, 60)}",
+                        summary=f"started session {rec.id[:8]} ({backend}) for task: {clip(task, 60)}",
                         session_id=rec.id,
                     ), None, rec.id
                 except Exception as e:
@@ -644,7 +388,7 @@ class ChatService:
                     if not text:
                         raise ValueError("instruction text is required")
                     await self.orch.control(sid, "instruct", {"text": text})
-                    summary = f"instructed session {sid[:8]}: {_clip(text, 50)}"
+                    summary = f"instructed session {sid[:8]}: {clip(text, 50)}"
                 elif cmd == "budget":
                     budget_args = {k: call[k] for k in ("max_steps", "max_turns", "max_duration_s", "max_cost_usd") if k in call}
                     if not budget_args:
@@ -844,7 +588,7 @@ class ChatService:
         if chat.ls is None:
             chat.ls = LanguageServer(endpoint, transport=self.transport)
         conversation = Conversation(chat.ls, model)
-        title = chat.title or _clip(first_text.split(CONTEXT_MARKER)[0], 60)
+        title = chat.title or clip(first_text.split(CONTEXT_MARKER)[0], 60)
         await conversation.start([("CHAT", CHAT_SYSTEM)], title=f"computeruse chat · {title}",
                                  tags=(CONVERSATION_TAG, CHAT_TAG))
         chat.conversation = conversation

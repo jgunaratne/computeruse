@@ -23,11 +23,16 @@ import json
 import re
 import time
 import traceback
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Protocol
 
-from computeruse.agent.guardrails import Decision, GuardrailContext, GuardrailPolicy
-from computeruse.agent.model import ModelClient, ModelError
+from computeruse.agent.guardrails import (
+    Decision,
+    GuardrailContext,
+    GuardrailPolicy,
+    GuardrailResult,
+)
+from computeruse.agent.model import ModelClient, ModelError, ModelTurn
 from computeruse.agent.prompts import computer_tool, system_prompt
 from computeruse.computer.actions import (
     Action,
@@ -51,6 +56,10 @@ MAX_LONG_EDGE = 1568
 TARGETS = {4 / 3: (1024, 768), 16 / 10: (1280, 800), 16 / 9: (1366, 768)}
 # How many times a turn cut off by max_tokens is asked to continue before giving up.
 MAX_TRUNCATED_TURNS = 2
+CONTINUE_AFTER_CUTOFF = ("Your previous reply was cut off by the output token limit. Continue with the task: "
+                         "keep reasoning brief and call the computer tool for the next action.")
+# Actions blocked in a row before the session ends.
+MAX_CONSECUTIVE_BLOCKS = 4
 
 
 @dataclass
@@ -259,6 +268,30 @@ class CoordinateScaler:
         return Frame.from_image(img).png
 
 
+@dataclass
+class Step:
+    """One action the model asked for, on its way through approval and execution."""
+
+    index: int
+    turn: int
+    tool_use_id: str
+    action: Action
+    description: str = field(init=False)
+    action_json: dict[str, Any] = field(init=False)
+    fields: dict[str, Any] = field(init=False)  # what every event about this step carries
+
+    def __post_init__(self) -> None:
+        self.description = describe_action(self.action)
+        self.action_json = self.action.model_dump(exclude_none=True)
+        self.fields = {"step": self.index, "turn": self.turn, "kind": self.action.action,
+                       "description": self.description, "coordinates": [list(c) for c in action_coordinates(self.action)]}
+
+
+def _png_block(png: bytes) -> dict[str, Any]:
+    return {"type": "image", "source": {"type": "base64", "media_type": "image/png",
+                                        "data": base64.b64encode(png).decode()}}
+
+
 class AgentLoop:
     def __init__(
         self,
@@ -318,8 +351,7 @@ class AgentLoop:
         messages: list[dict[str, Any]] = []
         try:
             frame = await self._capture(retries=3)
-            ref = await self.rec.save_frame(frame, {"kind": "initial", "step": None})
-            await self.rec.emit(EventType.FRAME, ref)
+            await self._save_frame(frame, kind="initial", step=None)
             messages.append({"role": "user", "content": [
                 {"type": "text", "text": cfg.task}, self._image_block(frame)]})
             await self._main(messages, started)
@@ -360,202 +392,195 @@ class AgentLoop:
         tools = [computer_tool(cfg.tool_version, self.scaler.model)]
         while self._outcome is None:
             await self._checkpoint(consume=False)  # pause point; a "step" is spent at the action boundary
-            if cfg.max_turns is not None and self.turns >= cfg.max_turns:
-                return self._end(Outcome.MAX_STEPS, f"reached max_turns={cfg.max_turns}")
-            if self.steps >= cfg.max_steps:
-                return self._end(Outcome.MAX_STEPS, f"reached max_steps={cfg.max_steps}")
-            elapsed = time.monotonic() - started
-            if elapsed > cfg.max_duration_s:
-                return self._end(Outcome.TIMEOUT, f"exceeded {cfg.max_duration_s:.0f}s")
-            if cfg.max_cost_usd is not None and self.cost_usd is not None and self.cost_usd > cfg.max_cost_usd:
-                return self._end(Outcome.BUDGET_EXCEEDED, f"spent ${self.cost_usd:.2f} > ${cfg.max_cost_usd:.2f}")
-
+            if over := self._budget_exceeded(started):
+                return self._end(*over)
             await self._inject_operator_context(messages)
             self._prune_images(messages)
 
-            turn_idx = self.turns
+            index = self.turns
             self.turns += 1
-            await self.rec.emit(EventType.TURN_STARTED, {"turn": turn_idx, "step": self.steps})
+            await self.rec.emit(EventType.TURN_STARTED, {"turn": index, "step": self.steps})
             turn = await self.model.create(system=system, messages=messages, tools=tools, max_tokens=cfg.max_tokens)
-            self.usage.add(turn.usage)
-            self.cost_usd = estimate_cost_usd(self.model_name, self.usage)
-            await self.rec.emit(EventType.MODEL_CALLED, {
-                "turn": turn_idx, "latency_ms": round(turn.latency_ms, 1), "retries": turn.retries,
-                "stop_reason": turn.stop_reason, "usage": turn.usage.model_dump(), "model": turn.model,
-                "n_tool_uses": len(turn.tool_uses), "content": turn.content,
-                "cumulative_cost_usd": self.cost_usd,
-            })
-            for block in turn.content:
-                if block.get("type") == "thinking" and (thought := str(block.get("thinking") or "").strip()):
-                    await self.rec.emit(EventType.ASSISTANT_THINKING, {"turn": turn_idx, "text": thought})
-            for text in turn.texts:
-                await self.rec.emit(EventType.ASSISTANT_TEXT, {"turn": turn_idx, "text": text})
+            await self._record_turn(turn, index)
             messages.append({"role": "assistant", "content": turn.content})
-
-            if not turn.tool_uses:
-                if turn.stop_reason == "max_tokens" and self._truncated < MAX_TRUNCATED_TURNS:
-                    self._truncated += 1
-                    await self.rec.emit(EventType.ERROR, {"where": "model", "recoverable": True,
-                                                           "message": "turn cut off by max_tokens; asking to continue"})
-                    messages.append({"role": "user", "content": [{"type": "text", "text": (
-                        "Your previous reply was cut off by the output token limit. Continue with the task: "
-                        "keep reasoning brief and call the computer tool for the next action.")}]})
-                    continue
+            if turn.tool_uses:
+                self._truncated = 0
+                if results := await self._run_tools(turn, index):
+                    messages.append({"role": "user", "content": results})
+            elif turn.stop_reason == "max_tokens" and self._truncated < MAX_TRUNCATED_TURNS:
+                self._truncated += 1
+                await self.rec.emit(EventType.ERROR, {"where": "model", "recoverable": True,
+                                                       "message": "turn cut off by max_tokens; asking to continue"})
+                messages.append({"role": "user", "content": [{"type": "text", "text": CONTINUE_AFTER_CUTOFF}]})
+            else:
                 self.final_text = "\n\n".join(turn.texts) or None
-                return self._end(Outcome.COMPLETED, "model ended its turn")
-            self._truncated = 0
+                self._end(Outcome.COMPLETED, "model ended its turn")
 
-            results: list[dict[str, Any]] = []
-            for tu in turn.tool_uses:
-                if self._outcome is not None:
-                    break
-                if self.steps >= cfg.max_steps:
-                    self._end(Outcome.MAX_STEPS, f"reached max_steps={cfg.max_steps}")
-                    break
-                await self._checkpoint()
-                results.append(await self._handle_tool_use(tu, turn_idx))
-            if results:
-                # Pair every tool_use with a result even when we stop early, keeping the transcript valid.
-                answered = {r["tool_use_id"] for r in results}
-                for tu in turn.tool_uses:
-                    if tu["id"] not in answered:
-                        results.append({"type": "tool_result", "tool_use_id": tu["id"], "is_error": True,
-                                        "content": [{"type": "text", "text": "Session ended before this action ran."}]})
-                messages.append({"role": "user", "content": results})
+    def _budget_exceeded(self, started: float) -> tuple[Outcome, str] | None:
+        cfg, elapsed = self.config, time.monotonic() - started
+        if cfg.max_turns is not None and self.turns >= cfg.max_turns:
+            return Outcome.MAX_STEPS, f"reached max_turns={cfg.max_turns}"
+        if self.steps >= cfg.max_steps:
+            return Outcome.MAX_STEPS, f"reached max_steps={cfg.max_steps}"
+        if elapsed > cfg.max_duration_s:
+            return Outcome.TIMEOUT, f"exceeded {cfg.max_duration_s:.0f}s"
+        if cfg.max_cost_usd is not None and self.cost_usd is not None and self.cost_usd > cfg.max_cost_usd:
+            return Outcome.BUDGET_EXCEEDED, f"spent ${self.cost_usd:.2f} > ${cfg.max_cost_usd:.2f}"
+        return None
 
-    async def _handle_tool_use(self, tu: dict[str, Any], turn_idx: int) -> dict[str, Any]:
-        step_idx = self.steps
+    async def _record_turn(self, turn: ModelTurn, index: int) -> None:
+        self.usage.add(turn.usage)
+        self.cost_usd = estimate_cost_usd(self.model_name, self.usage)
+        await self.rec.emit(EventType.MODEL_CALLED, {
+            "turn": index, "latency_ms": round(turn.latency_ms, 1), "retries": turn.retries,
+            "stop_reason": turn.stop_reason, "usage": turn.usage.model_dump(), "model": turn.model,
+            "n_tool_uses": len(turn.tool_uses), "content": turn.content,
+            "cumulative_cost_usd": self.cost_usd,
+        })
+        for block in turn.content:
+            if block.get("type") == "thinking" and (thought := str(block.get("thinking") or "").strip()):
+                await self.rec.emit(EventType.ASSISTANT_THINKING, {"turn": index, "text": thought})
+        for text in turn.texts:
+            await self.rec.emit(EventType.ASSISTANT_TEXT, {"turn": index, "text": text})
+
+    async def _run_tools(self, turn: ModelTurn, turn_index: int) -> list[dict[str, Any]]:
+        """Carry out what the model asked for, one step at a time."""
+        results: list[dict[str, Any]] = []
+        for tool_use in turn.tool_uses:
+            if self._outcome is None and self.steps >= self.config.max_steps:
+                self._end(Outcome.MAX_STEPS, f"reached max_steps={self.config.max_steps}")
+            if self._outcome is not None:
+                break
+            await self._checkpoint()
+            results.append(await self._handle_tool_use(tool_use, turn_index))
+        if results:
+            # Pair every tool_use with a result even when we stop early, keeping the transcript valid.
+            results += [self._tool_result(t["id"], error="Session ended before this action ran.")
+                        for t in turn.tool_uses[len(results):]]
+        return results
+
+    # -- one step ------------------------------------------------------------
+
+    async def _handle_tool_use(self, tool_use: dict[str, Any], turn_index: int) -> dict[str, Any]:
+        index = self.steps
         self.steps += 1
-        tool_use_id = tu["id"]
-        if tu.get("name") != "computer":
-            return self._tool_result(tool_use_id, error=f"unknown tool {tu.get('name')!r}")
-        raw_input = tu.get("input") or {}
+        if tool_use.get("name") != "computer":
+            return self._tool_result(tool_use["id"], error=f"unknown tool {tool_use.get('name')!r}")
+        raw_input = tool_use.get("input") or {}
         try:
             action = parse_action(self.scaler.scale_action_input(raw_input))
         except ActionError as e:
             await self.rec.emit(EventType.ACTION_EXECUTED, {
-                "step": step_idx, "turn": turn_idx, "kind": raw_input.get("action"), "ok": False,
+                "step": index, "turn": turn_index, "kind": raw_input.get("action"), "ok": False,
                 "error": str(e), "duration_ms": 0, "description": "invalid action"})
-            return self._tool_result(tool_use_id, error=f"Invalid action: {e}")
+            return self._tool_result(tool_use["id"], error=f"Invalid action: {e}")
 
-        description = describe_action(action)
-        coords = [list(c) for c in action_coordinates(action)]
+        step = Step(index, turn_index, tool_use["id"], action)
         await self.rec.emit(EventType.ACTION_PROPOSED, {
-            "step": step_idx, "turn": turn_idx, "tool_use_id": tool_use_id, "kind": action.action,
-            "action": action.model_dump(exclude_none=True), "model_input": raw_input,
-            "description": description, "coordinates": coords,
-        })
+            **step.fields, "tool_use_id": step.tool_use_id, "action": step.action_json, "model_input": raw_input})
+        if refusal := await self._refused(step):
+            return self._tool_result(step.tool_use_id, error=refusal)
+        nudge = await self._check_stuck(step)
+        if self._outcome is not None:
+            return self._tool_result(step.tool_use_id, error="Session stopped: the same action keeps producing no change.")
+        if isinstance(action, Zoom):
+            return await self._zoom(step, action, nudge)
+        return await self._perform(step, nudge)
 
-        # Guardrails -------------------------------------------------------
-        ctx = GuardrailContext(backend=self.backend, task=self.config.task, step=step_idx,
+    async def _refused(self, step: Step) -> str | None:
+        """Why this action may not run, in words for the model; None when the guardrails or a person allow it."""
+        ctx = GuardrailContext(backend=self.backend, task=self.config.task, step=step.index,
                                isolated=self.isolated, recent_actions=self._recent[-10:])
-        verdict = self.policy.evaluate(action, ctx)
+        verdict = self.policy.evaluate(step.action, ctx)
         await self.rec.emit(EventType.GUARDRAIL_DECISION, {
-            "step": step_idx, "decision": verdict.decision.value, "rule": verdict.rule, "reason": verdict.reason})
+            "step": step.index, "decision": verdict.decision.value, "rule": verdict.rule, "reason": verdict.reason})
         if verdict.decision == Decision.BLOCK:
             self._consecutive_blocks += 1
-            await self.rec.emit(EventType.ACTION_EXECUTED, {
-                "step": step_idx, "turn": turn_idx, "kind": action.action, "ok": False, "blocked": True,
-                "error": verdict.reason, "duration_ms": 0, "description": description, "coordinates": coords})
-            if self._consecutive_blocks >= 4:
+            await self._executed(step, ok=False, blocked=True, error=verdict.reason, duration_ms=0)
+            if self._consecutive_blocks >= MAX_CONSECUTIVE_BLOCKS:
                 self._end(Outcome.GUARDRAIL_BLOCKED, f"repeatedly blocked: {verdict.reason}")
-            return self._tool_result(tool_use_id, error=f"Action blocked by policy: {verdict.reason}. "
-                                                        "Choose a different approach or stop and explain.")
+            return f"Action blocked by policy: {verdict.reason}. Choose a different approach or stop and explain."
         self._consecutive_blocks = 0
-        if verdict.decision == Decision.REQUIRE_APPROVAL and not self.config.auto_approve:
-            approval_id = f"{self.session_id}:{step_idx}"
-            await self.rec.emit(EventType.APPROVAL_REQUESTED, {
-                "step": step_idx, "approval_id": approval_id, "kind": action.action, "description": description,
-                "action": action.model_dump(exclude_none=True), "rule": verdict.rule, "reason": verdict.reason})
-            approved = await self.controller.await_approval(approval_id, self.config.approval_timeout_s)
-            await self.rec.emit(EventType.APPROVAL_RESOLVED, {
-                "step": step_idx, "approval_id": approval_id, "approved": approved})
-            if self.controller.cancelled:
-                raise SessionCancelled()
-            if not approved:
-                await self.rec.emit(EventType.ACTION_EXECUTED, {
-                    "step": step_idx, "turn": turn_idx, "kind": action.action, "ok": False, "rejected": True,
-                    "error": "rejected by user", "duration_ms": 0, "description": description, "coordinates": coords})
-                return self._tool_result(tool_use_id, error=f"The user declined this action ({verdict.reason}). "
-                                                            "Choose a different approach or stop and explain.")
+        if verdict.decision == Decision.REQUIRE_APPROVAL and not self.config.auto_approve \
+                and not await self._approved(step, verdict):
+            await self._executed(step, ok=False, rejected=True, error="rejected by user", duration_ms=0)
+            return f"The user declined this action ({verdict.reason}). Choose a different approach or stop and explain."
+        return None
 
-        # Stuck detection --------------------------------------------------
-        before_sha = self.last_frame.sha1 if self.last_frame else ""
-        key = f"{json.dumps(action.model_dump(exclude_none=True), sort_keys=True)}|{before_sha}"
+    async def _approved(self, step: Step, verdict: GuardrailResult) -> bool:
+        """Ask a person, and wait for the answer."""
+        approval_id = f"{self.session_id}:{step.index}"
+        await self.rec.emit(EventType.APPROVAL_REQUESTED, {
+            "step": step.index, "approval_id": approval_id, "kind": step.action.action, "description": step.description,
+            "action": step.action_json, "rule": verdict.rule, "reason": verdict.reason})
+        approved = await self.controller.await_approval(approval_id, self.config.approval_timeout_s)
+        await self.rec.emit(EventType.APPROVAL_RESOLVED, {
+            "step": step.index, "approval_id": approval_id, "approved": approved})
+        if self.controller.cancelled:
+            raise SessionCancelled()
+        return approved
+
+    async def _check_stuck(self, step: Step) -> str | None:
+        """Notice the same action on an unchanged screen: first a note for the model, then the end of the session."""
+        key = f"{json.dumps(step.action_json, sort_keys=True)}|{self.last_frame.sha1 if self.last_frame else ''}"
         self._stuck_repeats = self._stuck_repeats + 1 if key == self._stuck_key else 1
         self._stuck_key = key
-        nudge: str | None = None
-        if self._stuck_repeats >= self.config.stuck_threshold:
-            if self._stuck_repeats >= self.config.stuck_threshold * 2:
-                self._end(Outcome.STUCK, f"'{description}' repeated {self._stuck_repeats}x with no screen change")
-                return self._tool_result(tool_use_id, error="Session stopped: the same action keeps producing no change.")
-            if not self._stuck_nudged:
-                self._stuck_nudged = True
-                await self.rec.emit(EventType.STUCK_NUDGED, {"step": step_idx, "repeats": self._stuck_repeats,
-                                                             "description": description})
-                nudge = (f"Note from the harness: you have performed '{description}' {self._stuck_repeats} times "
-                         "on an unchanged screen. It is not working. Re-read the screenshot, consider that the "
-                         "target may be elsewhere or needs a different interaction (scroll, keyboard, wait), "
-                         "or explain why the task cannot be completed.")
-        else:
+        repeats, threshold = self._stuck_repeats, self.config.stuck_threshold
+        if repeats < threshold:
             self._stuck_nudged = False
+            return None
+        if repeats >= threshold * 2:
+            self._end(Outcome.STUCK, f"'{step.description}' repeated {repeats}x with no screen change")
+            return None
+        if self._stuck_nudged:
+            return None
+        self._stuck_nudged = True
+        await self.rec.emit(EventType.STUCK_NUDGED, {"step": step.index, "repeats": repeats,
+                                                     "description": step.description})
+        return (f"Note from the harness: you have performed '{step.description}' {repeats} times "
+                "on an unchanged screen. It is not working. Re-read the screenshot, consider that the "
+                "target may be elsewhere or needs a different interaction (scroll, keyboard, wait), "
+                "or explain why the task cannot be completed.")
 
-        # Execute ------------------------------------------------------------
-        t0 = time.perf_counter()
-        if isinstance(action, Zoom):
-            return await self._zoom(action, tool_use_id, step_idx, turn_idx, description, coords, nudge, t0)
-        result = await self._execute_with_retry(action)
-        frame = await self._capture_after(action)
-        exec_ms = (time.perf_counter() - t0) * 1000
-        ref = await self.rec.save_frame(frame, {"kind": "after_action", "step": step_idx})
-        await self.rec.emit(EventType.FRAME, ref)
-        changed = frame.sha1 != before_sha
+    async def _perform(self, step: Step, nudge: str | None) -> dict[str, Any]:
+        started = time.perf_counter()
+        before = self.last_frame.sha1 if self.last_frame else ""
+        result = await self._execute_with_retry(step.action)
+        frame = await self._capture_after(step.action)
+        total_ms = (time.perf_counter() - started) * 1000
+        ref = await self._save_frame(frame, kind="after_action", step=step.index)
         self.last_frame = frame
-        self._recent.append(description)
-        await self.rec.emit(EventType.ACTION_EXECUTED, {
-            "step": step_idx, "turn": turn_idx, "kind": action.action, "ok": result.ok, "error": result.error,
-            "output": result.output, "duration_ms": round(result.duration_ms or exec_ms, 1),
-            "total_ms": round(exec_ms, 1), "description": description, "coordinates": coords,
-            "frame_seq": ref.get("seq"), "screen_changed": changed,
-        })
-        text_parts: list[str] = []
-        if result.output:
-            text_parts.append(self.scaler.scale_output(result.output) or "")
-        if not result.ok and result.error:
-            text_parts.append(f"Action failed: {result.error}")
-        if nudge:
-            text_parts.append(nudge)
-        return self._tool_result(tool_use_id, text="\n".join(text_parts) or None, frame=frame,
+        self._recent.append(step.description)
+        await self._executed(step, ok=result.ok, error=result.error, output=result.output,
+                             duration_ms=round(result.duration_ms or total_ms, 1), total_ms=round(total_ms, 1),
+                             frame_seq=ref.get("seq"), screen_changed=frame.sha1 != before)
+        said = [self.scaler.scale_output(result.output) if result.output else None,
+                f"Action failed: {result.error}" if result.error and not result.ok else None, nudge]
+        return self._tool_result(step.tool_use_id, text="\n".join(filter(None, said)) or None, frame=frame,
                                  is_error=not result.ok)
 
-    async def _zoom(self, action: Zoom, tool_use_id: str, step_idx: int, turn_idx: int, description: str,
-                    coords: list[list[int]], nudge: str | None, t0: float) -> dict[str, Any]:
+    async def _zoom(self, step: Step, action: Zoom, nudge: str | None) -> dict[str, Any]:
         """Harness-level observation: crop a fresh capture to the region and upscale it."""
+        started = time.perf_counter()
         full = await self._capture(retries=2)
         self.last_frame = full
         pw, ph = full.width, full.height
         x0, y0, x1, y1 = action.region  # already physical pixels (scaled with the action input)
         x0, y0, x1, y1 = max(0, min(x0, pw - 1)), max(0, min(y0, ph - 1)), max(1, min(x1, pw)), max(1, min(y1, ph))
         if x1 - x0 < 4 or y1 - y0 < 4:
-            await self.rec.emit(EventType.ACTION_EXECUTED, {
-                "step": step_idx, "turn": turn_idx, "kind": action.action, "ok": False, "duration_ms": 0,
-                "error": "zoom region is empty after clamping", "description": description, "coordinates": coords})
-            return self._tool_result(tool_use_id, error="Zoom region is outside the screen or too small.")
+            await self._executed(step, ok=False, duration_ms=0, error="zoom region is empty after clamping")
+            return self._tool_result(step.tool_use_id, error="Zoom region is outside the screen or too small.")
         crop = full.image().crop((x0, y0, x1, y1))
         mw, mh = self.scaler.model
         scale = min(mw / crop.width, mh / crop.height)
         if scale > 1:  # upscale small regions so text becomes legible; never exceed the model display
             crop = crop.resize((round(crop.width * scale), round(crop.height * scale)))
         zoomed = Frame.from_image(crop)
-        exec_ms = (time.perf_counter() - t0) * 1000
-        ref = await self.rec.save_frame(zoomed, {"kind": "zoom", "step": step_idx, "region": [x0, y0, x1, y1]})
-        await self.rec.emit(EventType.FRAME, ref)
-        self._recent.append(description)
-        await self.rec.emit(EventType.ACTION_EXECUTED, {
-            "step": step_idx, "turn": turn_idx, "kind": action.action, "ok": True, "error": None, "output": None,
-            "duration_ms": round(exec_ms, 1), "total_ms": round(exec_ms, 1), "description": description,
-            "coordinates": coords, "frame_seq": ref.get("seq"), "screen_changed": False,
-        })
+        ms = round((time.perf_counter() - started) * 1000, 1)
+        ref = await self._save_frame(zoomed, kind="zoom", step=step.index, region=[x0, y0, x1, y1])
+        self._recent.append(step.description)
+        await self._executed(step, ok=True, error=None, output=None, duration_ms=ms, total_ms=ms,
+                             frame_seq=ref.get("seq"), screen_changed=False)
         mx0, my0 = self.scaler.to_model(x0, y0)
         mx1, my1 = self.scaler.to_model(x1, y1)
         # Magnification relative to the model's view of the screen, per axis.
@@ -564,13 +589,16 @@ class AgentLoop:
         note = (f"Zoomed view of screen region ({mx0}, {my0})–({mx1}, {my1}) at {sx:.1f}x. The pixel "
                 f"coordinates in this image are NOT screen coordinates: map them back into that region before "
                 f"clicking (screen_x = {mx0} + image_x / {sx:.2f}, screen_y = {my0} + image_y / {sy:.2f}).")
-        text = note + (f"\n{nudge}" if nudge else "")
-        content: list[dict[str, Any]] = [
-            {"type": "text", "text": text},
-            {"type": "image", "source": {"type": "base64", "media_type": "image/png",
-                                         "data": base64.b64encode(zoomed.png).decode()}},
-        ]
-        return {"type": "tool_result", "tool_use_id": tool_use_id, "content": content}
+        return {"type": "tool_result", "tool_use_id": step.tool_use_id, "content": [
+            {"type": "text", "text": note + (f"\n{nudge}" if nudge else "")}, _png_block(zoomed.png)]}
+
+    async def _executed(self, step: Step, **result: Any) -> None:
+        await self.rec.emit(EventType.ACTION_EXECUTED, {**step.fields, **result})
+
+    async def _save_frame(self, frame: Frame, **meta: Any) -> dict[str, Any]:
+        ref = await self.rec.save_frame(frame, meta)
+        await self.rec.emit(EventType.FRAME, ref)
+        return ref
 
     # -- helpers -------------------------------------------------------------
 
@@ -637,9 +665,7 @@ class AgentLoop:
         return frame
 
     def _image_block(self, frame: Frame) -> dict[str, Any]:
-        png = self.scaler.frame_png_for_model(frame)
-        return {"type": "image", "source": {"type": "base64", "media_type": "image/png",
-                                            "data": base64.b64encode(png).decode()}}
+        return _png_block(self.scaler.frame_png_for_model(frame))
 
     def _tool_result(self, tool_use_id: str, *, text: str | None = None, frame: Frame | None = None,
                      error: str | None = None, is_error: bool = False) -> dict[str, Any]:
@@ -691,8 +717,7 @@ class AgentLoop:
         blocks: list[dict[str, Any]] = [{"type": "text", "text": "\n".join(parts)}]
         if notes:
             frame = await self._capture(retries=2)
-            ref = await self.rec.save_frame(frame, {"kind": "after_manual", "step": None})
-            await self.rec.emit(EventType.FRAME, ref)
+            await self._save_frame(frame, kind="after_manual", step=None)
             self.last_frame = frame
             blocks.append(self._image_block(frame))
         if messages and messages[-1]["role"] == "user" and isinstance(messages[-1]["content"], list):

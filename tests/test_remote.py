@@ -6,7 +6,7 @@ import shutil
 
 import pytest
 
-from computeruse.cli import _daemon_passthrough
+from computeruse.cli import split_command
 from computeruse.computer.actions import parse_action
 from computeruse.computer.base import ComputerError
 from computeruse.computer.remote import DaemonComputer
@@ -49,13 +49,12 @@ async def test_daemon_computer_surfaces_boot_failure_with_diagnostics():
     await comp.stop()  # idempotent after a failed boot
 
 
-def test_cli_daemon_passthrough_hands_flags_to_the_daemon_parser():
-    assert _daemon_passthrough(["daemon", "--driver", "x11", "--port", "0"]) == ["--driver", "x11", "--port", "0"]
-    assert _daemon_passthrough(["-v", "--data-dir", "/tmp/x", "daemon", "--driver", "gnome"]) == ["--driver", "gnome"]
-    assert _daemon_passthrough(["--data-dir=/tmp/x", "daemon"]) == []
-    assert _daemon_passthrough(["serve"]) is None
-    assert _daemon_passthrough(["run", "--task", "daemon"]) is None
-    assert _daemon_passthrough([]) is None
+def test_cli_hands_flags_to_the_daemon_parser():
+    assert split_command(["daemon", "--driver", "x11", "--port", "0"]) == ("daemon", ["--driver", "x11", "--port", "0"])
+    assert split_command(["-v", "--data-dir", "/tmp/x", "daemon", "--driver", "gnome"]) == ("daemon", ["--driver", "gnome"])
+    assert split_command(["--data-dir=/tmp/x", "daemon"]) == ("daemon", [])
+    assert split_command(["run", "--task", "daemon"]) == ("run", ["--task", "daemon"])
+    assert split_command([]) == (None, [])
 
 
 @needs_xvfb

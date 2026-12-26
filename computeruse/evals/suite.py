@@ -15,9 +15,11 @@ Checkers
 
 from __future__ import annotations
 
+import copy
 import json
 import re
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -58,9 +60,19 @@ class Suite:
         raise KeyError(task_id)
 
 
+@lru_cache(maxsize=64)
+def _read_yaml_cached(path: Path, modified: int) -> dict[str, Any]:
+    return yaml.safe_load(path.read_text())
+
+
+def _read_yaml(path: Path, modified: int) -> dict[str, Any]:
+    """The file's contents, parsed again only when it changed. A copy, because tasks hand parts of it out."""
+    return copy.deepcopy(_read_yaml_cached(path, modified))
+
+
 def load_suite(path: Path | str) -> Suite:
     path = Path(path)
-    data = yaml.safe_load(path.read_text())
+    data = _read_yaml(path, path.stat().st_mtime_ns)
     tasks = [TaskSpec(
         id=t["id"], instruction=t["instruction"], checker=t.get("checker") or {"type": "completed"},
         tags=list(t.get("tags", [])), max_steps=t.get("max_steps"), max_duration_s=t.get("max_duration_s"),

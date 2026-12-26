@@ -46,7 +46,7 @@ def test_chrome_keeps_its_extension_updater_for_policy_installed_extensions(tmp_
 
 
 def test_backend_listing_and_doctor_report_security_key_forwarding(settings, monkeypatch, capsys):
-    from computeruse.cli import cmd_doctor
+    from computeruse.cli import doctor
     from computeruse.computer import registry as reg
 
     monkeypatch.setattr(reg, "find_chrome", lambda _binary: "/usr/bin/true")
@@ -59,7 +59,7 @@ def test_backend_listing_and_doctor_report_security_key_forwarding(settings, mon
         data_dir = str(settings.data_dir)
         verbose = False
 
-    monkeypatch.setattr("computeruse.cli._settings", lambda _args: settings)
-    cmd_doctor(Args())
+    monkeypatch.setattr("computeruse.cli.doctor.settings_from", lambda _args: settings)
+    doctor.run(Args())
     out = capsys.readouterr().out
     assert "security keys" in out and "No security-key forwarding detected" in out

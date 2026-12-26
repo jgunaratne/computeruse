@@ -55,7 +55,8 @@ from computeruse.flows.spec import (
 from computeruse.flows.spec import catalog as spec_catalog
 from computeruse.flows.store import FlowStore
 from computeruse.flows.templates import TEMPLATES
-from computeruse.server.chat import ChatError, latest_frame
+from computeruse.server.chat import ChatError
+from computeruse.server.session_context import latest_frame
 from computeruse.telemetry.events import Outcome
 
 if TYPE_CHECKING:
