@@ -60,9 +60,7 @@ function TurnView({ turn, selected, onSelect }: { turn: Turn; selected: number |
         <Thought key={`th${i}`} text={t} />
       ))}
       {turn.texts.map((t, i) => (
-        <p key={i} className="turn-text">
-          {t}
-        </p>
+        <Markdown key={i} text={t} className="turn-text" />
       ))}
       {turn.steps.map((s) => (
         <StepRow key={s.step} step={s} selected={selected === s.step} onSelect={() => onSelect(selected === s.step ? null : s.step)} />
@@ -179,7 +177,7 @@ function Ended({ data }: { data: Record<string, unknown> }) {
         </span>
       </div>
       {!!data.reason && !ok && <div className="small muted" style={{ marginTop: 4 }}>{String(data.reason)}</div>}
-      {!!data.final_text && <div className="final">{String(data.final_text)}</div>}
+      {!!data.final_text && <Markdown text={String(data.final_text)} className="final" />}
     </div>
   );
 }

@@ -15,132 +15,13 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import base64
 import contextlib
-import json
-import os
-import shutil
-import socket
-import subprocess
 import sys
-import tempfile
-import time
-import urllib.request
 from pathlib import Path
 
-import websockets
+from devtools import ROOT, Page, browser_page, get_json, server
 
-ROOT = Path(__file__).resolve().parent.parent
 WIDE, NARROW = (1500, 950), (820, 900)
-
-
-def free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
-
-
-def find_chrome() -> str:
-    for name in (os.environ.get("CHROME_BIN"), "google-chrome", "google-chrome-stable", "chromium", "chromium-browser"):
-        if name and (path := shutil.which(name) or (name if Path(name).is_file() else None)):
-            return path
-    raise SystemExit("ui-check: Chrome or Chromium not found (set CHROME_BIN)")
-
-
-def get_json(url: str, method: str = "GET", body: object = None) -> object:
-    data = json.dumps(body).encode() if body is not None else None
-    req = urllib.request.Request(url, method=method, data=data, headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=30) as r:
-        raw = r.read()
-        return json.loads(raw) if raw else None
-
-
-@contextlib.contextmanager
-def throwaway_server(log_path: Path):
-    """`computeruse serve` on a free loopback port with an empty data dir, stopped and removed on exit."""
-    port, data = free_port(), Path(tempfile.mkdtemp(prefix="cu-ui-check-"))
-    env = dict(os.environ, COMPUTERUSE_DATA_DIR=str(data), COMPUTERUSE_HOST="127.0.0.1",
-               COMPUTERUSE_MODEL_DISCOVERY="off")
-    env.pop("COMPUTERUSE_ACCESS_TOKEN", None)
-    with open(log_path, "w") as log:
-        proc = subprocess.Popen([sys.executable, "-m", "computeruse.cli", "serve", "--host", "127.0.0.1",
-                                 "--port", str(port)], cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT)
-        base = f"http://127.0.0.1:{port}"
-        try:
-            for _ in range(150):
-                if proc.poll() is not None:
-                    raise SystemExit(f"ui-check: the server exited early; see {log_path}")
-                with contextlib.suppress(OSError):
-                    get_json(f"{base}/api/health")
-                    break
-                time.sleep(0.2)
-            else:
-                raise SystemExit(f"ui-check: the server did not come up; see {log_path}")
-            yield base
-        finally:
-            proc.terminate()
-            try:
-                proc.wait(15)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-            shutil.rmtree(data, ignore_errors=True)
-
-
-class Page:
-    """A minimal DevTools client: commands are matched to replies; page errors are collected as they come."""
-
-    def __init__(self, ws) -> None:
-        self.ws = ws
-        self.seq = 0
-        self.pending: dict[int, asyncio.Future] = {}
-        self.exceptions: list[str] = []
-        self.console_errors: list[str] = []
-
-    async def pump(self) -> None:
-        async for raw in self.ws:
-            msg = json.loads(raw)
-            if "id" in msg:
-                fut = self.pending.pop(msg["id"], None)
-                if fut is not None and not fut.done():
-                    fut.set_result(msg)
-            elif msg.get("method") == "Runtime.exceptionThrown":
-                d = msg["params"]["exceptionDetails"]
-                self.exceptions.append((d.get("exception") or {}).get("description") or d.get("text") or "?")
-            elif msg.get("method") == "Runtime.consoleAPICalled" and msg["params"].get("type") == "error":
-                args = msg["params"].get("args", [])
-                self.console_errors.append(" ".join(str(a.get("value", a.get("description", ""))) for a in args))
-
-    async def call(self, method: str, **params) -> dict:
-        self.seq += 1
-        fut = asyncio.get_running_loop().create_future()
-        self.pending[self.seq] = fut
-        await self.ws.send(json.dumps({"id": self.seq, "method": method, "params": params}))
-        msg = await asyncio.wait_for(fut, 30)
-        if "error" in msg:
-            raise RuntimeError(f"{method}: {msg['error']}")
-        return msg.get("result", {})
-
-    async def js(self, expr: str):
-        r = await self.call("Runtime.evaluate", expression=expr, awaitPromise=True, returnByValue=True)
-        if r.get("exceptionDetails"):
-            raise RuntimeError(f"evaluate failed: {r['exceptionDetails'].get('text')}: {expr[:80]}")
-        return r.get("result", {}).get("value")
-
-    async def mouse(self, kind: str, x: float, y: float, buttons: int = 0, button: str = "left") -> None:
-        await self.call("Input.dispatchMouseEvent", type=kind, x=x, y=y, button=button, buttons=buttons,
-                        clickCount=0 if kind == "mouseMoved" else 1)
-
-    async def drag(self, x0: float, y0: float, x1: float, y1: float, steps: int = 12) -> None:
-        await self.mouse("mouseMoved", x0, y0)
-        await self.mouse("mousePressed", x0, y0, 1)
-        for i in range(1, steps + 1):
-            await self.mouse("mouseMoved", x0 + (x1 - x0) * i / steps, y0 + (y1 - y0) * i / steps, 1)
-            await asyncio.sleep(0.01)
-        await self.mouse("mouseReleased", x1, y1)
-
-    async def center(self, selector: str):
-        return await self.js(f"(() => {{ const e = document.querySelector({json.dumps(selector)}); if (!e) return null;"
-                             " const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()")
 
 
 # A palette item dropped on the canvas, with a real HTML5 DragEvent sequence; true if the drop was accepted.
@@ -162,11 +43,7 @@ async def checks(page: Page, base: str, out: Path, check) -> None:
     api = lambda method, path, body=None: get_json(f"{base}{path}", method, body)  # noqa: E731
 
     async def shot(name: str) -> None:
-        r = await page.call("Page.captureScreenshot", format="png")
-        (out / f"{name}.png").write_bytes(base64.b64decode(r["data"]))
-
-    async def size(w: int, h: int) -> None:
-        await page.call("Emulation.setDeviceMetricsOverride", width=w, height=h, deviceScaleFactor=1, mobile=False)
+        (out / f"{name}.png").write_bytes(await page.png())
 
     async def goto(path: str, wait: float = 2.0) -> None:
         await page.call("Page.navigate", url=f"{base}{path}")
@@ -175,7 +52,7 @@ async def checks(page: Page, base: str, out: Path, check) -> None:
     async def wires() -> int:
         return await page.js("document.querySelectorAll('.flow-wire:not(.ghost)').length")
 
-    await size(*WIDE)
+    await page.size(*WIDE)
 
     # Every page renders its heading.
     for path, title in (
@@ -363,7 +240,7 @@ async def checks(page: Page, base: str, out: Path, check) -> None:
     check("step" not in await page.js("location.search"), "sessions: back to the last screen")
 
 
-    await size(*NARROW)
+    await page.size(*NARROW)
     for path, name in (
         ("/", "sessions"),
         ("/chats", "new chat"),
@@ -391,43 +268,18 @@ async def run(out: Path) -> int:
     if not (ROOT / "web" / "dist" / "index.html").exists():
         raise SystemExit("ui-check: no built UI; run `make web` first")
     out.mkdir(parents=True, exist_ok=True)
-    port, profile = free_port(), tempfile.mkdtemp(prefix="cu-ui-check-chrome-")
-    with throwaway_server(out / "server.log") as base:
-        flags = ["--headless=new", f"--remote-debugging-port={port}", f"--user-data-dir={profile}",
-                 f"--window-size={WIDE[0]},{WIDE[1]}", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check"]
-        if hasattr(os, "geteuid") and os.geteuid() == 0:
-            flags.append("--no-sandbox")
-        chrome = subprocess.Popen([find_chrome(), *flags, "about:blank"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        try:
-            for _ in range(100):
-                with contextlib.suppress(OSError, StopIteration, ValueError):
-                    target = next(t for t in get_json(f"http://127.0.0.1:{port}/json") if t["type"] == "page")
-                    break
-                time.sleep(0.1)
-            else:
-                raise SystemExit("ui-check: Chrome did not start")
-            async with websockets.connect(target["webSocketDebuggerUrl"], max_size=None) as ws:
-                page = Page(ws)
-                pump = asyncio.create_task(page.pump())
-                await page.call("Page.enable")
-                await page.call("Runtime.enable")
-                try:
-                    await checks(page, base, out, check)
-                except Exception as e:  # noqa: BLE001 - a broken step is a failure, not a crash
-                    check(False, f"the checks stopped early: {type(e).__name__}: {e}")
-                    with contextlib.suppress(Exception):
-                        (out / "failure.png").write_bytes(base64.b64decode(
-                            (await page.call("Page.captureScreenshot", format="png"))["data"]))
-                pump.cancel()
-                check(not page.exceptions, "no uncaught errors in the page" +
-                      (f": {page.exceptions[:3]}" if page.exceptions else ""))
-                for msg in page.console_errors[:5]:
-                    print(f"note: console error: {msg[:200]}")
-        finally:
-            chrome.terminate()
-            with contextlib.suppress(subprocess.TimeoutExpired):
-                chrome.wait(10)
-            shutil.rmtree(profile, ignore_errors=True)
+    with server(out / "server.log") as base:
+        async with browser_page(*WIDE) as page:
+            try:
+                await checks(page, base, out, check)
+            except Exception as e:  # noqa: BLE001 - a broken step is a failure, not a crash
+                check(False, f"the checks stopped early: {type(e).__name__}: {e}")
+                with contextlib.suppress(Exception):
+                    (out / "failure.png").write_bytes(await page.png())
+            check(not page.exceptions, "no uncaught errors in the page" +
+                  (f": {page.exceptions[:3]}" if page.exceptions else ""))
+            for msg in page.console_errors[:5]:
+                print(f"note: console error: {msg[:200]}")
     print(f"\n{'FAILED: ' + str(len(failures)) if failures else 'all checks passed'} — screenshots in {out}/")
     return 1 if failures else 0
 

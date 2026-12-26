@@ -57,7 +57,7 @@ Prefer an ordinary user over root. By default the agent asks before commands tha
 hypervisor set `approve = "all"`, which asks before every command.
 
 **Mac.** Install GhostMacAgent, allow it Screen Recording and Accessibility, and copy its token from
-`~/.ghostmac-token`. Drags need a GhostMacAgent with the `drag` input.
+`~/.ghostmac-token`. Dragging needs a current version of GhostMacAgent.
 
 **Android phones.** Install adb on the server (`apt install adb`). On the phone, tap *Build number* seven times
 under Settings > About phone, then turn on *USB debugging* under Developer options. Some makers add *USB debugging
@@ -103,6 +103,36 @@ bin/agentd token create --name iphone --scope exec
 
   `ask` prints each step and then the answer. The task is an ordinary chat: watch it, approve its risky
   steps or stop it from the app. Killing the agentd task stops only the printing.
+
+### An outside agent at the controls
+
+`ask` hands over a whole task, and the model configured here does the work. An agent with a good model of its own, such as one
+built with the Antigravity SDK, can instead make every decision itself. Connect it to the node's MCP server, and next to
+agentd's own tools it finds these:
+
+| Tool | |
+|---|---|
+| `computer_list` | the computers that can be used now |
+| `computer_open` | start using one; returns a session id and a screenshot |
+| `computer_act` | one click, key, text, scroll, wait or zoom; returns a fresh screenshot |
+| `computer_wait` | the result of an action that a person had to approve first |
+| `computer_close` | finish, with a summary |
+
+```python
+from google.antigravity import LocalAgentConfig, types
+
+tools = ["computer_list", "computer_open", "computer_act", "computer_wait", "computer_close"]
+config = LocalAgentConfig(mcp_servers=[types.McpStreamableHttpServer(
+    name="node", url="https://<node>/mcp", headers={"Authorization": "Bearer TOKEN"}, enabled_tools=tools)])
+```
+
+Leave `enabled_tools` out to give it the node's files and shell as well. Without agentd, the address is
+`http://<host>:8787/api/mcp` with computeruse's own access token.
+
+- It is an ordinary session: approvals, limits, the live screen, taking control and the recording all apply.
+- Antigravity saves each screenshot to a file and shows its model only the path. The tools tell the model to open that file,
+  which costs it one extra call per step.
+- A session without an action for ten minutes is closed, so that the computer is free again.
 
 A token with scope `exec` can use every computer in `machines.toml`. Treat it like an SSH key: one per
 device, and revoke it with `agentd token revoke` when the device is gone.

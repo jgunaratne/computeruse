@@ -24,7 +24,6 @@
 .turn-text {
   color: var(--cu-text-2);
   font-size: var(--craft-fs-body);
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
   line-height: 1.5;
   padding: 8px 11px;
@@ -173,7 +172,6 @@
 }
 .ended .final {
   margin-top: 6px;
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
   color: var(--cu-text-2);
   font-size: var(--craft-fs-body);

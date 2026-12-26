@@ -17,20 +17,21 @@ detection, budgets, operator controls, metrics) is exercised without an API key.
  └──────────────┘  events,     └──────────────────────────┘  PNG frames,     └───────────────────────┘
                    frames              │        ▲             action results
                                        ▼        │
-                     Model providers: Claude on Google Cloud (ADC) · Anthropic API · Gemini
+                     Model providers: Claude (Anthropic, Google Cloud) · Gemini · Antigravity
 ```
 
+New here? Start with the [tutorial](docs/TUTORIAL.md). This guide is the reference: every feature and setting.
 Read [ARCHITECTURE.md](ARCHITECTURE.md) for how it all fits together.
 
 ## What you get
 
 | Area | Highlights |
 |---|---|
-| **Computers** | `browser` (real Chrome on a sandboxed Xvfb display), `desktop` (this VM's GNOME session via Mutter RemoteDesktop/ScreenCast — Wayland-native), `simulated` (deterministic SimOS fixture), `remote` (any VM running the daemon), `docker` (sandbox image) |
-| **Models** | Claude via **Agent Platform** with Application Default Credentials (no Anthropic key needed), Claude via the Anthropic API, and **Gemini** via API key or Agent Platform. One canonical transcript; per-provider wire formats (built-in `computer_20250124` tool, the newer `computer_toolset_20260801`, or a plain JSON-schema tool) are negotiated automatically |
+| **Computers** | `browser` (real Chrome on a sandboxed Xvfb display), `desktop` (this VM's GNOME session via Mutter RemoteDesktop/ScreenCast — Wayland-native), `simulated` (deterministic SimOS fixture), `remote` (any VM running the daemon), `docker` (sandbox image); and your own machines: `mac:`, `vm:`, `terminal:`, `android:` ([docs/REMOTE.md](docs/REMOTE.md)) |
+| **Models** | Claude via **Google Cloud** (Agent Platform) with Application Default Credentials (no Anthropic key needed), Claude via the Anthropic API, and **Gemini** via API key or Agent Platform. One canonical transcript; per-provider wire formats (built-in `computer_20250124` tool, the newer `computer_toolset_20260801`, or a plain JSON-schema tool) are negotiated automatically |
 | **Agent harness** | Observe → think → act loop; coordinate scaling to model-friendly resolutions; harness-served `zoom` for small text; key `repeat`; screen-settle detection; screenshot history pruning; stuck detection with a nudge before giving up; recovery from `max_tokens`-truncated turns; step / time / cost budgets; retries & health checks around the computer |
 | **Guardrails** | Blocked key chords (stricter on a non-isolated desktop), domain allow/block lists for typed URLs, approval gates for credentials / card numbers / destructive shell commands, type-length limit. Per-session overrides can only *tighten* |
-| **Operator console** | Built on the **Craft Design System** (`web/public/vendor/craft-ds/`, 14 themes across Pro Spectrum, Studio, and Classic 3D bevel grammars + 4 UI font scales + `?theme=`/`?font=` deep links): live preview stream, timeline with model reasoning, action overlays (click rings, drag paths, scroll arrows, typed text), decision-vs-result frame scrubbing with `?step=N` deep links, pause / step / resume / cancel, approval banner, **take control** (click on the screen, type, press keys) and *instruct* the agent mid-task; an **assistant panel** that talks to an Antigravity model about the session on screen (timeline + latest screenshot attached automatically) |
+| **Operator console** | Built on the **Craft Design System** (`web/public/vendor/craft-ds/`, 14 themes across Pro Spectrum, Studio, and Classic 3D bevel grammars + 4 UI font scales + `?theme=`/`?font=` deep links): live preview stream, timeline with model reasoning, action overlays (click rings, drag paths, scroll arrows, typed text), before-and-after frame scrubbing with `?step=N` deep links, pause / step / resume / cancel, approval banner, **take control** (click on the screen, type, press keys) and *instruct* the agent mid-task; an **assistant panel** that talks to an Antigravity model about the session on screen (timeline + latest screenshot attached automatically) |
 | **Agents (flows)** | A drag-and-drop canvas that wires several agents' inputs and outputs together — computer agents, tool-less Antigravity model agents with roles (director, researcher, planner, observer, summarizer), critics with a rubric and a round limit, joins and a shared journal file — run by the server with live state on every card; starts from multi-agent patterns (iterative loop, verifiable goal, fan out & condense) |
 | **Schedules & permissions** | A **Schedules** tab and background scheduler that run Antigravity prompts, computer-use sessions, or multi-agent flows on an hourly, daily, weekly (weekday/weekend aware), monthly, or one-off cadence with optional tracking conditions, unread completion dots, and a side-pane editor; plus **granular per-operation tool permissions** (*Always allow*, *Ask every time*, *Never allow*, and *⋯ Custom* category summaries) and one-click sample prompts that prefill the Assistant |
 | **Telemetry & metrics** | Every event persisted to SQLite + PNG frames; success rate, false completions (model said done, verifier disagreed), failure taxonomy, p50/p95 model & action latency, guardrail interventions, cost; markdown **readout** for a usage write-up |
@@ -146,6 +147,13 @@ list is on the left, the conversation in the middle, the live screen on the righ
   also an ordinary session, with its recording under **Sessions**.
 * From a shell or another agent: `computeruse ask --on terminal:pve1 "How full are the disks?"`.
 
+### Outside agents
+
+An agent that runs elsewhere can drive a computer itself, one action at a time, through the MCP endpoint `POST /api/mcp`
+(or agentd's `/mcp`, which offers the same tools). It takes the place of the model; the loop, guardrails, approvals, recording
+and live view stay as they are. Such a session ends after ten minutes without an action. See
+[docs/REMOTE.md](docs/REMOTE.md#an-outside-agent-at-the-controls).
+
 ### Finding your way around
 
 Chats and Sessions share one layout: the list on the left, the computer's screen in the middle, details on the right.
@@ -209,17 +217,16 @@ the catalogue altogether. So the picker is driven by **live discovery**
 
 Discovery runs in the background right after `computeruse serve` starts (the
 picker shows the suggested ids until it lands), is cached for an hour, and can
-be re-run from the **↻ Refresh** button next to the model picker,
-`POST /api/models/refresh`, or `computeruse models`. In the picker ✓ means
-verified by a live request, ? means offered but not verified, ✗ means verified
-unavailable (the reason is shown, and the server refuses the id until a refresh
-says otherwise). When several projects are configured the serving project is
+be re-run from the refresh icon next to the model picker,
+`POST /api/models/refresh`, or `computeruse models`. In the picker, models that a live request found
+unavailable are in a group of their own with the reason, and the server refuses them until a refresh says
+otherwise. `computeruse models` marks each one ✓ verified, ? offered but not verified, or ✗ unavailable. When several projects are configured the serving project is
 shown per model and the Agent Platform client sends requests there first, falling back
 across every (project, location) pair on 404/403.
 
 `COMPUTERUSE_MODEL_DISCOVERY=probe|list|off` selects full verification, listing
 only, or suggestions only; `COMPUTERUSE_MODEL_DISCOVERY_MAX_AGE_S` sets the
-cache age. Custom ids (`Other model id…`) are always accepted and validated by
+cache age. Custom ids (**Another model…**) are always accepted and validated by
 the first real request.
 
 Routing rules (`computeruse/agent/providers.py`): `claude-*` → Anthropic API if a
@@ -248,6 +255,10 @@ uses a different action vocabulary and is not wired up.
 | `desktop` | **The live GNOME desktop of this machine** — input via Mutter RemoteDesktop, frames via ScreenCast/PipeWire. Works on Wayland and headless Chrome-Remote-Desktop sessions. | **no** | GNOME session bus, `python3-gi`, `python3-dbus`, `gstreamer1.0-pipewire` |
 | `simulated` | In-process SimOS (Notes, Calculator, Settings, toy Browser). Deterministic, fault-injectable. | yes | nothing |
 | `remote` | Any machine running `computeruse daemon` (Chrome state verified through the daemon's DevTools proxy) | depends | `COMPUTERUSE_REMOTE_DAEMON_URL` (+ token) |
+| `mac:NAME` | A Mac: screen, mouse, keyboard | **no** | GhostMacAgent on the Mac, and an entry in `machines.toml` |
+| `vm:NAME/VMID` | The display of a Proxmox VM, as in its console | **no** | a Proxmox API token |
+| `terminal:NAME` | A shell, over SSH or agentd | **no** | an SSH key, or an agentd token |
+| `android:SERIAL` | An Android phone or tablet | **no** | `adb`, and USB debugging on the phone |
 | `docker` | One container per session from `docker/Dockerfile` (Xvfb + Chromium + noVNC) | yes | `docker` CLI |
 
 > [!WARNING]
@@ -258,8 +269,8 @@ uses a different action vocabulary and is not wired up.
 
 ## Taking control
 
-Press **✋ Take control** on any live session (or hold it from the start with
-**Sign in to websites yourself** on the sessions page). The agent is paused at
+Press **Take control** on any live session (or hold it from the start with
+**Sign in to websites yourself** on the New task form). The agent is paused at
 its next checkpoint and the screen in the console becomes the computer's input
 surface: your mouse moves, clicks, drags and wheel, and your keyboard, are
 forwarded over the session websocket as ordinary computer actions, with the
@@ -267,13 +278,13 @@ preview stream raised to `COMPUTERUSE_CONTROL_PREVIEW_FPS` (30) while you drive.
 
 * `ctrl`/`⌘`+`v` pastes **your** clipboard into the computer (typed as text);
   `ctrl`+`shift`+`v` pastes the *computer's* clipboard. `⌘` is sent as `ctrl`.
-* Hold **Esc** for a second to hand control back (a tap sends `Escape`).
-* **Hand back** keeps the agent paused; **Hand back & resume** lets it continue.
+* Hold **Esc** for a second to hand back to the agent (a tap sends `Escape`).
+* **Hand back to the agent** lets it continue, and so does holding Esc; **Stay paused** gives up control but keeps it paused.
   Either way the screen you left is captured, and the agent is briefed with a
   summary of what you did (*"manual control for 1m 12s (4 clicks, typed 23
   characters, pressed Return ×2 and ctrl+l)"*) before its next turn.
 * What you type is **never logged** — only counts. The quick *type*/*key*
-  inputs under the screen go through the recorded manual-action path and are
+  fields in the details panel go through the recorded manual-action path and are
   shown in the timeline as "type N characters".
 * Not forwarded: IME composition, the computer's clipboard back to yours, and
   touch input.
@@ -357,8 +368,8 @@ and `POST /api/flow-runs/{id}/cancel`.
 ## Persistent browser profile (cookies, logins, SSO)
 
 The `browser` computer runs Chrome on a profile that survives sessions, so an
-operator signs in to an internal system **once** — ideally through *Sign in /
-browse manually* — and every later session, agent-driven or not, is already
+operator signs in to an internal system **once** — ideally through *Sign in to websites
+yourself* — and every later session, agent-driven or not, is already
 logged in.
 
 * Location: `COMPUTERUSE_CHROME_PROFILE_DIR` (default `<data-dir>/chrome-profile`,
@@ -371,7 +382,7 @@ logged in.
   the same directory is detected the same way and never killed.
 * Sessions close Chrome through DevTools (`Browser.close`) rather than by
   signal, so logins made in the final seconds of a session are flushed to disk.
-* `backend_options: {"profile": "ephemeral"}` (or the *Browser profile* picker
+* `backend_options: {"profile": "ephemeral"}` (or **Options > Browser**
   in the form) gives a session a fresh, discarded profile. Evals always use
   ephemeral profiles; `COMPUTERUSE_CHROME_PROFILE_MODE=ephemeral` makes it the
   default for everything.
@@ -409,8 +420,8 @@ forwarded to a machine that does:
   case you are in.
 
 The flow: **Sign in to websites yourself** → in Chrome, open the internal site →
-complete the SSO login (password, then key touch or code) → **Hand back** or
-**Cancel**. Later sessions reuse the cookies until they expire (hours to a day
+complete the SSO login (password, then key touch or code) → **Hand back to the agent** or
+**Stop**. Later sessions reuse the cookies until they expire (hours to a day
 for most SSO cookies — the agent will land on the login page again when that
 happens; take control and sign in again). Client certificates and device-trust
 signals come from the OS and the policy extensions, not from the profile.
@@ -428,6 +439,9 @@ computeruse eval --list
 computeruse eval -s simulated-basics -m scripted --concurrency 4  # 9/10 pass by design (negative control)
 computeruse eval -s browser-smoke    -m scripted --concurrency 2  # real Chrome, 4/4
 computeruse eval -s browser-smoke    -m claude-sonnet-4-5 --repeats 3 --min-pass-rate 0.8 --out run.json
+computeruse ask --on mac:mini "What is on the screen?"   # give the running server a task and follow it
+computeruse pair                       # QR code that connects the iPhone app
+computeruse models                     # which models the credentials can call
 computeruse readout --since-days 7     # markdown metrics readout
 computeruse doctor                     # environment check
 computeruse daemon --driver x11 --size 1280x800 --app google-chrome ...   # in-VM daemon
@@ -567,19 +581,23 @@ Project layout:
 
 ```
 computeruse/
-  computer/     actions (tool schema), Computer ABC, daemon (in-VM), remote/daemon clients,
-                simulated SimOS, docker sandbox client, backend registry, key chords
-  agent/        model clients (Agent Platform Claude / Anthropic / Gemini / scripted / replay), provider
-                catalog, guardrails, prompts + tool schemas, AgentLoop
-  telemetry/    event schema, SQLite store, in-process event bus, metrics + readout
-  server/       FastAPI app, routes (REST + WS), orchestrator (sessions), schemas
-  flows/        agent flows: node types + validation, run engine (signal bus), templates, storage
-  evals/        suite loader + verifiers, runner, YAML suites
-  cli.py        serve | run | eval | readout | doctor | daemon
-web/            React + TypeScript console (Vite)
-docker/         sandbox image (daemon + Chromium + noVNC) and server image
-tests/          unit + API + real-Xvfb tests
+  cli/          the `computeruse` command, one module per subcommand
+  computer/     the action vocabulary; `Computer` and `InputComputer` (one handler per kind of action); the browser,
+                daemon and Docker computers; your own machines (Mac, Proxmox, terminal, agentd, Android); the practice desktop
+  agent/        the agent loop, guardrails, prompts, model clients (Claude, Gemini, Antigravity, scripted, replay, outside
+                agents) and model discovery
+  server/       the API: sessions (orchestrator, runner, preview), chats, MCP, the assistant panel, access control
+  flows/        agent flows: node types, validation, run engine, templates
+  schedules/    schedules, their ticker, and per-operation permissions
+  telemetry/    events, SQLite store, event bus, metrics
+  evals/        suites, checkers, runner
+web/src/        the console: pages/, components/, schedules/, flow/, hooks/, lib/, and styles/ (one file per area)
+ios/            the iPhone app
+scripts/        ui_check.py, tutorial_shots.py and the tools they share
+docker/, deploy/   sandbox and server images; systemd unit
 ```
+
+`make tutorial-shots` retakes the pictures in [docs/TUTORIAL.md](docs/TUTORIAL.md). Run it when the console changes.
 
 ## Docker (sandbox VM)
 
@@ -609,6 +627,10 @@ the link it logs at startup (`docker compose logs`).
   Gemini models there fail on their first step, the Language Server rejecting their
   function calls as malformed. The Anthropic API path is exercised only by unit
   tests here (no key was available).
+* Gemini 4 (Neon, Helium) has only been tried against a simulated API, and Macs, Proxmox VMs and Android phones only
+  against stand-ins that speak the same protocols, not against real ones.
+* Outside agents: tried with a standard MCP client and with the Antigravity SDK (its real harness, a simulated model),
+  through agentd, on the `browser` computer.
 * Agent flows: the offline pattern runs end to end in the console, and the fan-out
   and iterative-loop patterns completed against a real Antigravity Language Server
   (short SimOS runs); long runs on the `browser` computer are untested.

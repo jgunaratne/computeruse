@@ -107,6 +107,7 @@ session so a crash there cannot take the server down.
 | Path | Role |
 |---|---|
 | `computeruse/computer/actions.py` | Typed action union (the `computer_20250124` vocabulary plus toolset-era `zoom` and key `repeat`), lenient parser, `describe_action`, `MUTATING_KINDS`, `HARNESS_KINDS` |
+| `computeruse/computer/input.py` | `InputComputer`: checks, timing and refusals once, and one handler per kind of action for the drivers that send input themselves (Mac, VNC, Android, terminal) |
 | `computeruse/computer/base.py` | `Computer` ABC, `Frame` (PNG + sha1), `DisplayInfo`, `ComputerHealth`, `ComputerError` |
 | `computeruse/computer/daemon.py` | **In-VM control daemon**: HTTP server, `X11Driver`, `GnomeDriver`. Stdlib + Pillow only, so it can be dropped into any VM |
 | `computeruse/computer/keys.py` | xdotool-style chord parsing → X keysyms, Unicode → keysym |
@@ -119,6 +120,7 @@ session so a crash there cannot take the server down.
 | `computeruse/agent/loop.py` | `AgentLoop`, `RunConfig`, `SessionController`, `CoordinateScaler` |
 | `computeruse/agent/guardrails.py` | Rules, decision precedence, `GuardrailPolicy.default` |
 | `computeruse/agent/model.py` | Canonical transcript contract, `ModelTurn`, `AnthropicModelClient`, `ScriptedModelClient`, `ReplayModelClient`, `sanitize_for_anthropic` |
+| `computeruse/agent/external.py` | `ExternalModelClient`: an agent outside the server as the model of a session (§6.4) |
 | `computeruse/agent/agent_platform.py` | `AgentPlatformModelClient` (Claude on Google Cloud via ADC), tool-mode negotiation, toolset ⇄ canonical translation, `AdcTokenSource`, `detect_adc` |
 | `computeruse/agent/gemini.py` | `GeminiModelClient` (Developer API key or Agent Platform), canonical ⇄ Gemini `contents` translation |
 | `computeruse/agent/antigravity.py` | `AntigravityModelClient`: Antigravity's local Language Server as a provider (Connect-JSON client, model catalogue with quota, JSON reply protocol, one stateful conversation per session), `detect_antigravity` |
@@ -129,7 +131,10 @@ session so a crash there cannot take the server down.
 | `computeruse/telemetry/store.py` | SQLite (WAL) for sessions/events/eval runs, PNG frames on disk |
 | `computeruse/telemetry/bus.py` | In-process pub/sub with per-session and global subscribers |
 | `computeruse/telemetry/metrics.py` | `summarize`, `timeseries`, `readout_markdown` |
-| `computeruse/server/orchestrator.py` | `Orchestrator`, `SessionRunner`, policy/model/config factories |
+| `computeruse/server/orchestrator.py` | `Orchestrator`: the services, and what a session is made of (policy, model, limits) |
+| `computeruse/server/runner.py` | `SessionRunner`: one live session, its recording and its controls |
+| `computeruse/server/preview.py` | `LivePreview`: the live picture for whoever is watching |
+| `computeruse/server/external.py`, `mcp.py` | Outside agents: `ExternalAgents` and the MCP endpoint `/api/mcp` |
 | `computeruse/server/operator.py` | `OperatorControl`: takeover bookkeeping and the privacy-preserving summary briefed to the model |
 | `computeruse/server/routes.py` | REST + WebSocket API under `/api`, `InputPump` for operator input |
 | `computeruse/server/threads.py`, `thread_routes.py` | `ThreadService` and `/api/threads*`: chats with the agent. A message becomes a session (or steers the running one); `build_context` gives it the chat's earlier turns and memory through `system_prompt_extra`; `<remember>` tags in replies are stored and hidden |
@@ -137,7 +142,8 @@ session so a crash there cannot take the server down.
 | `computeruse/computer/video.py` | `LiveVideo`: decodes a machine's H.264 stream for the live view and swaps in a screenshot when the picture stands still. The server runs on the asyncio loop, not uvloop, which can deadlock when it starts a process while video is decoded |
 | `computeruse/computer/android.py` | Phones through adb: `screencap` for exact frames, decoded `screenrecord` H.264 for the live view, `input` for touch; every device adb lists is a computer |
 | `computeruse/computer/ghostmac.py`, `proxmox.py` + `vnc.py`, `terminal.py`, `agentd.py` | Macs through GhostMacAgent, VM consoles through the Proxmox API (RFB client), shells over SSH (drawn by pyte, with exact text as output), shells through agentd tasks |
-| `computeruse/server/chat.py` | `ChatService`: the console's assistant panel — tool-less Antigravity conversations, non-blocking turns, session grounding (`session_context`) |
+| `computeruse/server/chat.py` | `ChatService`: the console's assistant panel — tool-less Antigravity conversations, non-blocking turns |
+| `computeruse/server/chat_controls.py`, `session_context.py` | What the assistant may do and how its replies are read; a session's timeline in words |
 | `computeruse/server/schemas.py` | Request/response models |
 | `computeruse/server/app.py` | `create_app`, lifespan, CORS, SPA static serving |
 | `computeruse/server/access.py` | `AccessGate`: the access token other machines need when the server listens beyond loopback (§14) |
@@ -152,9 +158,12 @@ session so a crash there cannot take the server down.
 | `computeruse/server/schedule_routes.py` | `/api/schedules*` and `/api/permissions` |
 | `computeruse/evals/suite.py` | YAML suite loader, `TaskSpec`, verifier implementations |
 | `computeruse/evals/runner.py` | Suite runner with concurrency, summaries, markdown report |
-| `computeruse/cli.py` | `serve`, `pair`, `ask`, `run`, `eval`, `readout`, `doctor`, `daemon` |
+| `computeruse/cli/` | The `computeruse` command, one module per subcommand; only the one being run is imported |
 | `web/src` | React console: pages, timeline derivation, screen overlays, stream hook, `lib/appearance.ts` (Craft DS theme/scale bridge + icon hydration), `lib/input.ts` (DOM events → computer actions) |
 | `web/public/vendor/craft-ds` | Read-only hash-pinned Craft Design System kit (`craft-ds.css`, `craft-ds.js`, `tokens.json`, 161 SVG icons, Inter + JetBrains Mono fonts); project mapping in `craft-ds.json` and `docs/DESIGN.md` |
+| `web/src/schedules/` | The Schedules page's parts: editor, trigger fields, list, starters, permissions |
+| `web/src/styles/` | The project stylesheet, one file per area, imported in order by `index.css` |
+| `scripts/` | `ui_check.py` (behaviour in a real browser), `tutorial_shots.py` + `tutorial_stage.py` (pictures for the tutorial), `devtools.py` (shared) |
 | `web/src/flow/` | The Agents tab's node editor: `graph.ts` (geometry and pure edits on a flow), `FlowCanvas` (pan/zoom, drag to move and wire, palette drops, run overlay), `NodeCard`, `FlowInspector` |
 | `ios/` | Native iPhone client over the same HTTP and WebSocket API: `Core` (wire types, client, timeline, input mapping), `Remote` (touch screen, keyboard), `Views` |
 | `docker/` | Sandbox image (daemon + Chromium + noVNC), server image |
@@ -306,6 +315,11 @@ threaded into `GuardrailContext`, into the UI's warning banner and into the
 orchestrator's one-desktop-session-at-a-time rule. The `browser` entry's
 `options.profile` carries the shared profile's status (path, size, last use,
 in-use) for the new-session form.
+
+The registry also lists your own machines from `machines.toml`: a Mac through GhostMacAgent, every VM of a Proxmox cluster
+through its console (an RFB client), shells over SSH or agentd, and Android devices through adb. They derive from
+`InputComputer`. At most one session at a time uses each. `live_preview` marks those whose picture can be read while an
+action runs. A terminal answers with its exact text besides a picture; the rows of that picture are drawn once and reused.
 
 ### 4.7 Browser profile lifecycle (`computer/profile.py`)
 
@@ -815,7 +829,7 @@ stateDiagram-v2
     cancelled --> [*]
 ```
 
-Status is **derived from events** in `SessionRunner._apply`, never set ad hoc:
+Status is **derived from events** in `SessionRunner` (`STATUS_AFTER`, `_apply`), never set ad hoc:
 `session.started` → running/paused, `approval.requested` →
 awaiting_approval, `session.ended` → completed/failed/cancelled by outcome.
 That keeps the DB, the WebSocket snapshots and the UI consistent by
@@ -836,7 +850,7 @@ Per session it:
   increasing `seq`, applies the event to the `SessionRecord`, persists both
   (except `preview`) and publishes to the bus; `save_frame()` writes the PNG
   under `data/sessions/<id>/frames/<seq>.png` off the event loop;
-* runs a **preview loop**: while anyone is subscribed to the session it fetches
+* runs a **live preview** (`LivePreview`): while anyone is subscribed to the session it fetches
   a JPEG (`/frame.jpg` for daemon-backed computers, re-encoded PNG otherwise)
   at `preview_fps`, de-duplicates by hash and publishes transient `preview`
   events. Previews are never persisted — the authoritative frames are the PNGs
@@ -932,6 +946,20 @@ script); allows one run per flow and four at a time; keeps finished runs in
 memory for ten minutes; and serves `wait(after, wait_s)`, a long-poll on the
 run's version counter that the editor uses the way the chat panel does.
 
+### 6.4 Outside agents (`agent/external.py`, `server/external.py`, `server/mcp.py`)
+
+An agent elsewhere can take the model's place. `ExternalModelClient` is a `ModelClient` whose `create()` hands the newest
+content (screenshot, result, notes from a person) to a queue and waits for the agent's next action instead of calling an API.
+Nothing else in the loop knows the difference, which is the point: guardrails, approvals, budgets, stuck detection and the
+recording cannot be bypassed this way.
+
+`ExternalAgents` turns that into request and answer. Each call answers within 25 seconds, because proxies and MCP clients give
+up at 30 (the Antigravity SDK's default) to 60. If a person still has to approve, the answer says so and the agent asks
+again with `computer_wait`. Stopping the session wakes a waiting `create()`; ten minutes of silence ends it.
+
+What an agent must know is in the tools' descriptions, not only in the MCP `instructions`: Antigravity does not pass those on.
+It also replaces pictures in tool results with file paths and adds arguments of its own to every call, which are ignored.
+
 ## 7. Telemetry
 
 ### 7.1 Event schema
@@ -943,7 +971,8 @@ Every event is `{session_id, seq, ts, type, data}`. The important payloads:
 | `session.started` | task, backend, model, display (physical), model_display, config, live_view_url |
 | `turn.started` | turn, step; also `phase: "booting computer"` (seq 0) and `phase: "eval_check"` with `passed`/`detail` |
 | `model.called` | turn, latency_ms, retries, stop_reason, usage, model, n_tool_uses, **content** (full assistant blocks, used by replay), cumulative_cost_usd |
-| `assistant.text` | turn, text |
+| `assistant.text` / `assistant.thinking` | turn, text |
+| `memory.saved` | text: a note the agent kept for its chat |
 | `action.proposed` | step, turn, tool_use_id, kind, action (physical), model_input (as sent by the model), description, coordinates |
 | `guardrail.decision` | step, decision, rule, reason |
 | `approval.requested` / `approval.resolved` | approval_id, kind, description, rule, reason / approved |
@@ -1011,6 +1040,7 @@ All under `/api` (interactive docs at `/api/docs`):
 | `GET/POST threads`, `GET/PATCH/DELETE threads/{id}` | chats with the agent: `{id, title, backend, model, memory[], status, last_session_id}`, with `sessions[]` when read singly |
 | `POST threads/{id}/messages` | `{text, overrides?, script?}` → 202 `{session_id, started, thread}`; `started` is false when the message went to the running session. Follow it on that session's socket |
 | `POST threads/{id}/memory`, `DELETE threads/{id}/memory/{note}` | the chat's notes |
+| `POST mcp` | Model Context Protocol for outside agents: `initialize`, `ping`, `tools/list`, `tools/call` as JSON-RPC, stateless. Only `application/json`, so that a web page cannot reach it unasked |
 | `GET chat` | assistant panel capabilities: `{available, reason, default_model, models[] (id, label, supports_images, available, reason), chats[]}`; `available` is false without a reachable Antigravity Language Server |
 | `POST chat` | `{model?, title?}` → 201 chat (nothing is sent to Antigravity until the first message); 503 when chat is unavailable, 400 on an unknown model |
 | `GET chat/{id}?wait_s` | the chat with its messages; `wait_s` (≤ 30) long-polls while a reply is pending and returns early when it lands |
@@ -1027,15 +1057,16 @@ All under `/api` (interactive docs at `/api/docs`):
 
 A Vite + React + TypeScript single-page app served by FastAPI from `web/dist`
 (with a dev proxy on :5173). It has no state of its own beyond what the API
-streams.
+streams. A live frame arrives up to 30 times a second, so everything beside the screen that can grow long (`TimelineView`,
+the chat's `Activity`) is memoised and is not drawn again for it.
 
 * **Sessions page** — new-session form (Claude / scripted demo / replay modes,
-  computer picker showing availability reasons and a red warning for the
-  non-isolated desktop, browser-profile picker with the shared profile's
+  computer picker that groups your machines, the server's computers and the
+  unavailable ones with their reasons; under Options the browser-profile picker with the shared profile's
   status, budgets, allowed domains, start paused, auto-approve), a
   **Sign in to websites yourself** action (paused browser session on the
   persistent profile, opened with `?control=1` so the operator lands directly
-  in control) and a live table driven by the global WebSocket.
+  in control) and a live list driven by the global WebSocket, which stays beside the open session.
 * **Session page** — the core surface:
   * `useSessionStream` opens the session socket, merges history + live events,
     keeps the latest preview JPEG, reconnects with backoff and falls back to
@@ -1049,7 +1080,7 @@ streams.
   * `ScreenView` renders either the live preview (when following) or a
     persisted frame, with SVG overlays scaled from physical coordinates: click
     rings, drag paths, scroll arrows, typed-text/key labels. The
-    **Decision / Result** toggle shows the frame the model *looked at* when it
+    **Before / After** toggle shows the frame the model *looked at* when it
     chose the action versus the frame *after* it — the single most useful view
     when diagnosing a mis-click. ←/→/Esc and a range scrubber move through
     steps; the selection is mirrored to `?step=N` so a step can be linked in a
@@ -1059,7 +1090,7 @@ streams.
     state, and holding Esc hands back; the quick *type*/*key* pad stays
     available for pasting tokens.
   * `Controls` shows pause/step/resume/cancel, **Take control** /
-    **Hand back** / **Hand back & resume**, the approval banner with the rule
+    **Hand back to the agent** / **Stay paused**, the approval banner with the rule
     and reason, and the instruction box.
 * **Workspaces** (`Workspace`, `ScreenPane`): the frame Chats and Sessions share. `Workspace` owns the two panels (width and
   visibility, kept per page in `localStorage`); `ScreenPane` owns everything about the computer itself: pause, take control, stop,
@@ -1118,7 +1149,7 @@ streams.
   history and per-task results linking back to sessions.
 * **Shell and styling** — built on the **Craft Design System** (`web/public/vendor/craft-ds/`,
   v0.16.0, hash-pinned in `craft-ds.json` and documented in `docs/DESIGN.md` and
-  `docs/DECISIONS.md`) with one project stylesheet (`web/src/styles.css`, no
+  `docs/DECISIONS.md`) with one project stylesheet (`web/src/styles/`, no
   third-party UI or animation libraries). `web/index.html` loads `craft-ds.css`,
   `tokens-data.js`, `icons.js`, and `craft-ds.js`, and `web/src/lib/appearance.ts`
   synchronises live switching across all **14 themes** (spanning the **Pro
@@ -1133,7 +1164,7 @@ streams.
   (`main`), so the session page's two-column layout, the schedule side-pane
   editor, the flow workspace, and the metrics grid collapse on the width they
   actually have rather than on the viewport. Every colour, radius, font family,
-  and shadow in `web/src/styles.css` derives from `--craft-*` tokens (`0` raw
+  and shadow in `web/src/styles/` derives from `--craft-*` tokens (`0` raw
   literals, enforced by `craft-ds probe --strict`): dark themes map semantic
   statuses and port/node tints onto `--craft-label-*`, light themes
   (`[data-craft-dark="false"]`) switch to `--craft-label-*-eye` and
