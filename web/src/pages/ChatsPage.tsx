@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api } from "../api";
+import { ComputerPicker } from "../components/ComputerPicker";
 import { Approval } from "../components/Controls";
 import { ModelSelect, useModels } from "../components/ModelSelect";
 import { ScreenPane } from "../components/ScreenPane";
@@ -109,28 +110,6 @@ function rowState(t: Thread, computer: string): string {
   }
 }
 
-function ComputerSelect({ value, onChange, backends, disabled }: { value: string; onChange: (id: string) => void; backends: Backend[]; disabled?: boolean }) {
-  return (
-    <select
-      className="select sm-select"
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      disabled={disabled}
-      aria-label="Computer"
-      title={disabled ? "You can change the computer when the agent has finished" : "The computer the agent uses"}
-      id="chat-computer"
-    >
-      {!backends.some((b) => b.id === value) && <option value={value}>{value} (not set up)</option>}
-      {backends.map((b) => (
-        <option key={b.id} value={b.id} disabled={!b.available}>
-          {b.label}
-          {b.available ? "" : ` — ${b.reason ?? "not available"}`}
-        </option>
-      ))}
-    </select>
-  );
-}
-
 function Composer({ onSend, placeholder, disabled, children, autoFocus }: { onSend: (text: string) => Promise<boolean>; placeholder: string; disabled?: boolean; children?: ReactNode; autoFocus?: boolean }) {
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
@@ -212,7 +191,7 @@ function NewChat({ config, backends, onCreated }: { config: Config; backends: Ba
         <p className="muted">Pick a computer and describe the task. You can watch the screen, send more messages while it works, and take over at any time.</p>
         {!config.models_available && <NoModel />}
         <Composer onSend={start} placeholder="For example: check which updates are waiting and tell me what they change" disabled={!config.models_available} autoFocus>
-          <ComputerSelect value={computer} onChange={setComputer} backends={backends} />
+          <ComputerPicker id="chat-computer" label="Computer" className="sm-select" value={computer} onChange={setComputer} backends={backends} />
           <ModelSelect compact allowCustom={false} value={model} onChange={setModel} models={live.models} discovery={live.discovery} id="chat-model" />
         </Composer>
       </div>
@@ -323,7 +302,16 @@ function ChatView({ id, config, backends, onChanged }: { id: string; config: Con
           placeholder={working ? "Add something while it works…" : `Ask for the next thing on ${computer}…`}
           disabled={!config.models_available && !working}
         >
-          <ComputerSelect value={thread.backend} onChange={(backend) => void patch({ backend })} backends={backends} disabled={working} />
+          <ComputerPicker
+            id="chat-computer"
+            label="Computer"
+            className="sm-select"
+            value={thread.backend}
+            onChange={(backend) => void patch({ backend })}
+            backends={backends}
+            disabled={working}
+            title={working ? "You can change the computer when the agent has finished" : undefined}
+          />
           <ModelSelect
             compact
             allowCustom={false}

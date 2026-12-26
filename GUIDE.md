@@ -48,8 +48,8 @@ uv run computeruse doctor                 # which computers are usable here?
 uv run computeruse serve                  # http://127.0.0.1:8787
 ```
 
-Open the console, pick **Scripted demo → `browser-smoke/wikipedia_article`**
-and press *Run*: a real Chrome boots on a private display, navigates, and the
+Open the console, choose **Sessions → Play a demo → Wikipedia article**
+and press *Play demo*: a real Chrome boots on a private display, navigates, and the
 verifier checks the tab title — no API key needed.
 
 To let a model drive, configure one of the providers below and type any task:
@@ -259,7 +259,7 @@ uses a different action vocabulary and is not wired up.
 ## Taking control
 
 Press **✋ Take control** on any live session (or hold it from the start with
-**🔐 Sign in / browse manually** on the sessions page). The agent is paused at
+**Sign in to websites yourself** on the sessions page). The agent is paused at
 its next checkpoint and the screen in the console becomes the computer's input
 surface: your mouse moves, clicks, drags and wheel, and your keyboard, are
 forwarded over the session websocket as ordinary computer actions, with the
@@ -408,7 +408,7 @@ forwarded to a machine that does:
   provider. The form and `computeruse doctor` ("security keys") tell you which
   case you are in.
 
-The flow: **🔐 Sign in / browse manually** → in Chrome, open the internal site →
+The flow: **Sign in to websites yourself** → in Chrome, open the internal site →
 complete the SSO login (password, then key touch or code) → **Hand back** or
 **Cancel**. Later sessions reuse the cookies until they expire (hours to a day
 for most SSO cookies — the agent will land on the login page again when that

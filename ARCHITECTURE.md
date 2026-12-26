@@ -1033,7 +1033,7 @@ streams.
   computer picker showing availability reasons and a red warning for the
   non-isolated desktop, browser-profile picker with the shared profile's
   status, budgets, allowed domains, start paused, auto-approve), a
-  **Sign in / browse manually** action (paused browser session on the
+  **Sign in to websites yourself** action (paused browser session on the
   persistent profile, opened with `?control=1` so the operator lands directly
   in control) and a live table driven by the global WebSocket.
 * **Session page** — the core surface:

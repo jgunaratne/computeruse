@@ -1,19 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
-import { fmtRelative } from "../lib/format";
+import { classNames, fmtRelative } from "../lib/format";
 import type { DiscoveryState, ModelInfo } from "../types";
+import { Picker, type PickerGroup, type PickerItem } from "./Picker";
 
 export const PROVIDER_LABEL: Record<ModelInfo["provider"], string> = {
   vertex: "Claude on Vertex AI",
   anthropic: "Anthropic API",
   gemini: "Gemini",
   antigravity: "Antigravity (local Language Server)",
-};
-export const TOOL_LABEL: Record<ModelInfo["tool"], string> = {
-  builtin: "native computer tool",
-  toolset: "computer toolset",
-  schema: "function-call tool",
-  json: "JSON action protocol",
 };
 
 const CUSTOM = "__custom__";
@@ -76,9 +71,10 @@ export function discoverySummary(d: DiscoveryState): string {
   return `${what}${where} · ${fmtRelative(d.refreshed_at)}${errs}`;
 }
 
-function mark(m: ModelInfo): string {
-  if (!m.available) return "✗";
-  return m.verified ? "✓" : "?";
+/** "vertex is unavailable for 'x': no Application Default Credentials (Your default…" → "No Application Default Credentials" */
+function shortReason(reason: string): string {
+  const text = reason.replace(/^[^:]*unavailable for [^:]*: /, "").split(" (")[0];
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 export function ModelSelect({
@@ -108,11 +104,24 @@ export function ModelSelect({
   id?: string;
 }) {
   const [custom, setCustom] = useState("");
-  const byProvider = useMemo(() => {
+  const groups = useMemo<PickerGroup[]>(() => {
     const m = new Map<ModelInfo["provider"], ModelInfo[]>();
-    for (const info of models) m.set(info.provider, [...(m.get(info.provider) ?? []), info]);
-    return m;
-  }, [models]);
+    for (const info of models) if (info.available) m.set(info.provider, [...(m.get(info.provider) ?? []), info]);
+    const several = new Set(models.map((x) => x.project).filter(Boolean)).size > 1;
+    const item = (x: ModelInfo): PickerItem => ({
+      value: x.id,
+      label: x.label,
+      detail: x.available ? [x.id, several && x.project, !x.verified && "not checked yet"].filter(Boolean).join(" · ") : shortReason(x.reason),
+      title: x.available ? undefined : x.reason,
+      disabled: !x.available,
+    });
+    return [
+      { items: extraOptions ?? [] },
+      ...[...m.entries()].map(([provider, list]) => ({ label: PROVIDER_LABEL[provider] ?? provider, items: list.map(item) })),
+      { items: allowCustom ? [{ value: CUSTOM, label: "Another model…", detail: "Type its id" }] : [] },
+      { label: "Not available", items: models.filter((x) => !x.available).map(item) },
+    ];
+  }, [models, extraOptions, allowCustom]);
   const known = models.some((m) => m.id === value) || (extraOptions ?? []).some((o) => o.value === value);
   const selectValue = known ? value : allowCustom && value ? CUSTOM : value;
   const selected = models.find((m) => m.id === value);
@@ -125,56 +134,26 @@ export function ModelSelect({
     onChange(v);
   };
 
-  const select = (
-    <select
-      id={id}
-      className={compact ? "select sm-select" : "select"}
-      style={compact ? { width: 220 } : undefined}
-      value={selectValue}
-      onChange={(e) => pick(e.target.value)}
-      aria-label="Model"
-      title={selected ? `${selected.id} — ${selected.reason || "available"}` : undefined}
-    >
-      {(extraOptions ?? []).map((o) => (
-        <option key={o.value} value={o.value}>
-          {o.label}
-        </option>
-      ))}
-      {[...byProvider.entries()].map(([provider, items]) => (
-        <optgroup key={provider} label={PROVIDER_LABEL[provider] ?? provider}>
-          {items.map((m) => (
-            <option key={m.id} value={m.id} disabled={!m.available} title={m.reason}>
-              {mark(m)} {m.label}
-              {compact ? "" : ` (${m.id})`}
-              {m.provider === "vertex" && m.project && discovery.projects.length > 1 ? ` · ${m.project}` : ""}
-              {!m.available ? ` — ${m.reason}` : ""}
-            </option>
-          ))}
-        </optgroup>
-      ))}
-      {allowCustom && <option value={CUSTOM}>Other model id…</option>}
-    </select>
-  );
+  const select = <Picker id={id} className={compact ? "sm-select" : undefined} value={selectValue} onChange={pick} groups={groups} label="Model" title={compact ? selected?.label : undefined} />;
 
   const refreshButton = onRefresh && (
     <button
       type="button"
-      className={compact ? "craft-icon-btn craft-icon-btn-sm btn sm ghost" : "craft-btn-compact btn sm ghost"}
+      className="craft-icon-btn craft-icon-btn-sm btn sm ghost"
       onClick={onRefresh}
       disabled={refreshing || discovery.status === "off"}
       title={
         discovery.status === "off"
-          ? "Discovery is disabled (COMPUTERUSE_MODEL_DISCOVERY=off)"
-          : "Re-list the provider catalogues and re-verify access with a 1-token request per model"
+          ? "Looking for models is turned off on the server"
+          : "Look for models again"
       }
-      aria-label="Refresh models"
+      aria-label="Look for models again"
     >
       {refreshing ? (
         <span className="spinner" aria-hidden />
       ) : (
         <span className="craft-icon craft-icon-sm" data-craft-icon="rotate-cw" aria-hidden="true" />
       )}
-      {compact ? "" : refreshing ? " Verifying…" : " Refresh"}
     </button>
   );
 
@@ -208,15 +187,9 @@ export function ModelSelect({
           aria-label="Custom model id"
         />
       )}
-      {selectValue !== CUSTOM && selected && (
-        <span className="small dim">
-          via {PROVIDER_LABEL[selected.provider]} · {TOOL_LABEL[selected.tool]}
-          {selected.project ? ` · project ${selected.project}` : ""}
-          {selected.verified ? " · ✓ verified" : selected.available ? " · ? not verified" : ""}
-          {selected.stage && selected.stage !== "GA" ? ` · ${selected.stage}` : ""}
-        </span>
+      {(error || discovery.status === "error" || discovery.status === "running") && (
+        <span className={classNames("small", error || discovery.status === "error" ? "bad" : "muted")}>{error ?? discoverySummary(discovery)}</span>
       )}
-      <span className={`small ${discovery.status === "error" || error ? "bad" : "muted"}`}>{error ?? discoverySummary(discovery)}</span>
     </div>
   );
 }

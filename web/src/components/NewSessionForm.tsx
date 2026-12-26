@@ -1,23 +1,25 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { api } from "../api";
 import { navigate } from "../hooks/useRoute";
-import { classNames, fmtRelative } from "../lib/format";
+import { classNames, fmtRelative, plural } from "../lib/format";
 import { MAX_STEPS_CAP } from "../lib/limits";
-import type { Backend, Config, CreateSessionBody, DemoTask, ProfileStatus, SecurityKeyForwarding } from "../types";
+import type { Backend, Config, CreateSessionBody, DemoTask, ProfileStatus, SecurityKeyForwarding, Session } from "../types";
+import { ComputerPicker } from "./ComputerPicker";
 import { ModelSelect, useModels } from "./ModelSelect";
-import { CheckToggle, useToast } from "./ui";
+import { Picker } from "./Picker";
+import { CheckToggle } from "./ui";
 
 type Mode = "model" | "scripted" | "replay";
 
 export function NewSessionForm({ backends, config, demos, aside }: { backends: Backend[]; config: Config; demos: DemoTask[]; aside?: ReactNode }) {
-  const toast = useToast();
   const live = useModels({ models: config.models, discovery: config.models_discovery, defaultModel: config.model });
   const [mode, setMode] = useState<Mode>(config.models_available ? "model" : "scripted");
   const [task, setTask] = useState("");
-  const [backend, setBackend] = useState(backends.find((b) => b.available)?.id ?? "simulated");
+  const [picked, setPicked] = useState(backends.find((b) => b.available)?.id ?? "simulated");
   const [model, setModel] = useState(config.model);
   const [demo, setDemo] = useState("");
   const [replayId, setReplayId] = useState("");
+  const [earlier, setEarlier] = useState<Session[] | null>(null);
   const [maxSteps, setMaxSteps] = useState("");
   const [maxDuration, setMaxDuration] = useState("");
   const [maxCost, setMaxCost] = useState("");
@@ -28,10 +30,12 @@ export function NewSessionForm({ backends, config, demos, aside }: { backends: B
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const selectedBackend = backends.find((b) => b.id === backend);
   const demoTask = demos.find((d) => d.id === demo);
+  // Demos and replays bring their own task (and demos their computer), and leave what you chose and typed alone.
+  const backend = (mode === "scripted" && demoTask?.backend) || picked;
+  const instruction = mode === "scripted" ? demoTask?.instruction : mode === "replay" ? earlier?.find((s) => s.id === replayId)?.task : task;
+  const selectedBackend = backends.find((b) => b.id === backend);
   const effectiveModel = model.trim();
-  const providers = config.model_access.providers;
   // Chrome profile facts come from the backend listing (refreshed per page load), falling back to server config.
   const profileStatus: ProfileStatus | null =
     backend === "browser" ? ((selectedBackend?.options?.profile as ProfileStatus | undefined) ?? config.browser_profile ?? null) : null;
@@ -50,12 +54,14 @@ export function NewSessionForm({ backends, config, demos, aside }: { backends: B
   useEffect(() => {
     if (mode === "scripted" && !demo && demos.length) setDemo(demos[0].id);
   }, [mode, demo, demos]);
+
   useEffect(() => {
-    if (mode === "scripted" && demoTask) {
-      setTask(demoTask.instruction);
-      setBackend(demoTask.backend);
-    }
-  }, [mode, demoTask]);
+    if (mode !== "replay") return;
+    api.sessions({ limit: 100 }).then(
+      (all) => setEarlier(all.filter((s) => s.terminal && s.steps > 0)),
+      () => setEarlier([]),
+    );
+  }, [mode]);
 
   const demosBySuite = useMemo(() => {
     const m = new Map<string, DemoTask[]>();
@@ -67,7 +73,7 @@ export function NewSessionForm({ backends, config, demos, aside }: { backends: B
     e.preventDefault();
     setError(null);
     const body: CreateSessionBody = {
-      task: task.trim(),
+      task: (instruction ?? "").trim(),
       backend,
       model: mode === "model" ? effectiveModel : mode === "scripted" ? "scripted" : `replay:${replayId.trim()}`,
       overrides: {},
@@ -75,7 +81,7 @@ export function NewSessionForm({ backends, config, demos, aside }: { backends: B
     };
     if (mode === "scripted") body.demo_task = demo;
     if (maxSteps) body.overrides!.max_steps = Number(maxSteps);
-    if (maxDuration) body.overrides!.max_duration_s = Number(maxDuration);
+    if (maxDuration) body.overrides!.max_duration_s = Number(maxDuration) * 60;
     if (maxCost) body.overrides!.max_cost_usd = Number(maxCost);
     if (autoApprove) body.overrides!.auto_approve = true;
     if (allowed.trim()) body.guardrails = { allowed_domains: allowed.split(/[,\s]+/).filter(Boolean) };
@@ -83,7 +89,6 @@ export function NewSessionForm({ backends, config, demos, aside }: { backends: B
     setSubmitting(true);
     try {
       const s = await api.createSession(body);
-      toast(`Session ${s.id} started on ${s.backend}`);
       navigate(`/sessions/${s.id}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -92,230 +97,149 @@ export function NewSessionForm({ backends, config, demos, aside }: { backends: B
     }
   };
 
-  const unavailableReasons = Object.entries(providers)
-    .filter(([, st]) => !st.available)
-    .map(([p, st]) => `${p}: ${st.reason}`);
+  const tab = (m: Mode, label: string, title: string) => (
+    <button type="button" role="tab" aria-selected={mode === m} className={classNames("craft-tab", mode === m && "is-active toggled")} onClick={() => setMode(m)} title={title}>
+      {label}
+    </button>
+  );
+  const number = (id: string, label: string, value: string, set: (v: string) => void, fallback: number | null, props: React.InputHTMLAttributes<HTMLInputElement>) => (
+    <div className="field">
+      <label htmlFor={id} className="craft-pro-colon">
+        {label}
+      </label>
+      <input id={id} className="input" type="number" placeholder={fallback == null ? "No limit" : String(fallback)} value={value} onChange={(e) => set(e.target.value)} {...props} />
+    </div>
+  );
+  const ready = mode === "replay" ? !!replayId : !!instruction?.trim() && (mode === "scripted" || !!effectiveModel);
+  const start = { model: "Start task", scripted: "Play demo", replay: "Replay" }[mode];
 
   return (
-    <form className="stack" onSubmit={submit} id="new-session-form">
-      <div className="row wrap" style={{ justifyContent: "space-between" }}>
+    <form className="stack task-form" onSubmit={submit} id="new-session-form">
+      <div className="row wrap">
         <h1>New task</h1>
         <span className="grow" />
-        {aside}
-        <div className="craft-tab-strip btn-group" role="tablist" aria-label="Task mode">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === "model"}
-            className={classNames("craft-tab", mode === "model" && "is-active toggled")}
-            onClick={() => setMode("model")}
-            title={config.models_available ? "Drive the computer with a model" : "No model provider is configured on the server"}
-          >
-            Model
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === "scripted"}
-            className={classNames("craft-tab", mode === "scripted" && "is-active toggled")}
-            onClick={() => setMode("scripted")}
-            title="Replay a reference action script through the full harness (no credentials needed)"
-          >
-            Scripted demo
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === "replay"}
-            className={classNames("craft-tab", mode === "replay" && "is-active toggled")}
-            onClick={() => setMode("replay")}
-            title="Re-issue the model turns recorded in a previous session"
-          >
-            Replay
-          </button>
+        <div className="craft-tab-strip btn-group" role="tablist" aria-label="What to start">
+          {tab("model", "Ask the agent", "Describe a task for the AI agent")}
+          {tab("scripted", "Play a demo", "Watch a prepared task. It needs no AI model and costs nothing")}
+          {tab("replay", "Replay", "Do again exactly what the agent did in an earlier session")}
         </div>
       </div>
 
       {mode === "model" && !config.models_available && (
         <div className="notice">
-          No model provider is available on the server ({unavailableReasons.join("; ")}). Configure one (see README → Model access) and restart, or use a scripted demo.
-        </div>
-      )}
-      {mode === "scripted" && (
-        <div className="field">
-          <label htmlFor="demo-task" className="craft-pro-colon">
-            Reference script
-          </label>
-          <select id="demo-task" className="select" value={demo} onChange={(e) => setDemo(e.target.value)}>
-            {[...demosBySuite.entries()].map(([suite, items]) => (
-              <optgroup key={suite} label={suite}>
-                {items.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.task_id} — {d.instruction.slice(0, 70)}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
-          <span className="small dim">Runs the exact harness (guardrails, screenshots, verifier) with a canned action sequence instead of a model.</span>
-        </div>
-      )}
-      {mode === "replay" && (
-        <div className="field">
-          <label htmlFor="replay-id" className="craft-pro-colon">
-            Source session id
-          </label>
-          <input id="replay-id" className="input mono" placeholder="e.g. 3f9a1c2b7d4e" value={replayId} onChange={(e) => setReplayId(e.target.value)} />
+          No AI model is connected, so the agent can't work yet. Set <code>GEMINI_API_KEY</code> (or another provider's key) on the server and restart it, or play a demo.
         </div>
       )}
 
-      <div className="field">
-        <label htmlFor="task" className="craft-pro-colon">
-          Task
-        </label>
-        <textarea
-          id="task"
-          className="textarea"
-          placeholder="e.g. Open Wikipedia, find the article on the Python programming language and tell me when it was first released."
-          value={task}
-          onChange={(e) => setTask(e.target.value)}
-          required
-        />
-      </div>
+      {mode === "scripted" && (
+        <div className="field">
+          <label htmlFor="demo-task" className="craft-pro-colon">
+            Demo
+          </label>
+          <Picker
+            id="demo-task"
+            value={demo}
+            onChange={setDemo}
+            groups={[...demosBySuite.entries()].map(([suite, items]) => ({ label: words(suite), items: items.map((d) => ({ value: d.id, label: words(d.task_id), detail: d.instruction })) }))}
+          />
+          {demoTask && <p className="muted">{demoTask.instruction}</p>}
+        </div>
+      )}
+
+      {mode === "replay" && (
+        <div className="field">
+          <label htmlFor="replay-id" className="craft-pro-colon">
+            Session
+          </label>
+          <Picker
+            id="replay-id"
+            value={replayId}
+            onChange={(id) => {
+              const s = earlier?.find((x) => x.id === id);
+              setReplayId(id);
+              if (s) setPicked(s.backend);
+            }}
+            placeholder={!earlier ? "Loading…" : earlier.length ? "Choose a session" : "There are no finished sessions yet"}
+            disabled={!earlier?.length}
+            groups={[{ items: (earlier ?? []).map((s) => ({ value: s.id, label: s.task, detail: `${plural(s.steps, "step")} · ${fmtRelative(s.created_at)}` })) }]}
+          />
+          <span className="small dim">The same actions run again, even if the screen looks different now.</span>
+        </div>
+      )}
+
+      {mode === "model" && (
+        <textarea id="task" className="textarea" aria-label="Task" placeholder="What should the agent do? For example: find out when Python was first released" value={task} onChange={(e) => setTask(e.target.value)} autoFocus required />
+      )}
 
       <div className="form-grid">
         <div className="field">
           <label htmlFor="backend" className="craft-pro-colon">
             Computer
           </label>
-          <select id="backend" className="select" value={backend} onChange={(e) => setBackend(e.target.value)}>
-            {backends.map((b) => (
-              <option key={b.id} value={b.id} disabled={!b.available}>
-                {b.label}
-                {!b.available ? ` — ${b.reason}` : b.isolated ? "" : " ⚠ real desktop"}
-              </option>
-            ))}
-          </select>
-          {selectedBackend && <span className="small dim">{selectedBackend.description}</span>}
+          <ComputerPicker id="backend" value={backend} onChange={setPicked} backends={backends} disabled={mode === "scripted"} title={mode === "scripted" ? "Each demo is made for one computer" : undefined} />
         </div>
         {mode === "model" && (
-          <ModelSelect
-            value={model}
-            onChange={setModel}
-            models={live.models}
-            discovery={live.discovery}
-            onRefresh={() => void live.refresh()}
-            refreshing={live.refreshing}
-            error={live.error}
-          />
+          <ModelSelect value={model} onChange={setModel} models={live.models} discovery={live.discovery} onRefresh={() => void live.refresh()} refreshing={live.refreshing} error={live.error} />
         )}
-        <div className="field">
-          <label htmlFor="max-steps" className="craft-pro-colon">
-            Max steps
-          </label>
-          <input
-            id="max-steps"
-            className="input"
-            type="number"
-            min={1}
-            max={MAX_STEPS_CAP}
-            placeholder={String(config.defaults.max_steps)}
-            value={maxSteps}
-            onChange={(e) => setMaxSteps(e.target.value)}
-            title={`Actions the agent may take before the session stops (default ${config.defaults.max_steps}, up to ${MAX_STEPS_CAP}). You can raise it while the session runs.`}
-          />
-          <span className="small dim">One step = one executed action. Default {config.defaults.max_steps}; raise it later from the session page if the task needs more.</span>
-        </div>
       </div>
 
       {selectedBackend && !selectedBackend.isolated && (
-        <div className="notice">
-          <b>This computer is your real desktop.</b> The agent will move your mouse and type into whatever is focused. Keep the window visible, keep your hands off the keyboard, and use <b>Pause</b> if anything looks wrong. Dangerous shortcuts are blocked and sensitive text requires approval.
-        </div>
+        <div className="notice">This is a real machine, with real files and open windows. The agent asks before risky steps, and you can pause it or take over at any time.</div>
+      )}
+      {profile === "persistent" && profileStatus?.in_use && (
+        <div className="notice">Another task is using the signed-in browser. This one gets a copy: it is signed in too, but anything new you sign in to won't be kept.</div>
       )}
 
-      {backend === "browser" && (
-        <div className="field" id="profile-field">
-          <label htmlFor="profile-mode" className="craft-pro-colon">
-            Browser profile
-          </label>
-          <select id="profile-mode" className="select" value={profile} onChange={(e) => setProfile(e.target.value as "persistent" | "ephemeral")}>
-            <option value="persistent">Persistent — keep cookies, logins and SSO between sessions</option>
-            <option value="ephemeral">Ephemeral — fresh profile, discarded when the session ends</option>
-          </select>
-          {profile === "persistent" && profileStatus ? (
-            profileStatus.in_use ? (
-              <span className="small text-warn">
-                Another session is using the shared profile right now — this session would get a throwaway <b>copy</b> (existing logins work, new ones are not saved). Wait for it to finish to sign in for good.
-              </span>
-            ) : (
-              <span className="small dim">
-                Cookies and logins are kept in <span className="mono">{profileStatus.path}</span>
-                {profileStatus.exists ? ` · ${profileStatus.size_mb} MB · last used ${fmtRelative(profileStatus.last_used)}` : " · not created yet"}. One session at a time can write to it.
-              </span>
-            )
-          ) : (
-            <span className="small dim">Nothing from this session survives it; no existing logins are available either.</span>
-          )}
-          {securityKey && (
-            <span className={classNames("small", securityKey.available ? "dim" : "text-warn")} id="security-key-hint" title={securityKey.detail}>
-              {securityKey.available
-                ? `Security-key prompts during sign-in reach your key through ${securityKey.transport === "remote-desktop" ? "your remote-desktop client" : "the SSH agent"}.`
-                : "No security-key forwarding detected — sign in with a one-time security code, or start the server from a terminal inside your remote-desktop session."}
-            </span>
-          )}
-        </div>
-      )}
-
-      <details>
-        <summary className="small muted" style={{ cursor: "pointer" }}>
-          Budgets &amp; guardrails
-        </summary>
-        <div className="form-grid" style={{ marginTop: 10 }}>
-          <div className="field">
-            <label htmlFor="max-duration" className="craft-pro-colon">
-              Max duration (s)
-            </label>
-            <input id="max-duration" className="input" type="number" min={10} placeholder={String(config.defaults.max_duration_s)} value={maxDuration} onChange={(e) => setMaxDuration(e.target.value)} />
-          </div>
-          <div className="field">
-            <label htmlFor="max-cost" className="craft-pro-colon">
-              Cost cap (USD)
-            </label>
-            <input id="max-cost" className="input" type="number" min={0} step="0.1" placeholder={config.defaults.max_cost_usd == null ? "none" : String(config.defaults.max_cost_usd)} value={maxCost} onChange={(e) => setMaxCost(e.target.value)} />
+      <details className="task-options">
+        <summary>Options</summary>
+        <div className="stack">
+          <div className="form-grid">
+            {number("max-steps", "Stop after (steps)", maxSteps, setMaxSteps, config.defaults.max_steps, { min: 1, max: MAX_STEPS_CAP, title: "A step is one click, key press or scroll. You can raise this while the task runs" })}
+            {number("max-duration", "Stop after (minutes)", maxDuration, setMaxDuration, Math.round(config.defaults.max_duration_s / 60), { min: 1 })}
+            {number("max-cost", "Spend at most ($)", maxCost, setMaxCost, config.defaults.max_cost_usd, { min: 0, step: "0.1" })}
           </div>
           <div className="field">
             <label htmlFor="allowed" className="craft-pro-colon">
-              Allowed domains
+              Allowed websites
             </label>
-            <input id="allowed" className="input" placeholder="any (e.g. example.com, wikipedia.org)" value={allowed} onChange={(e) => setAllowed(e.target.value)} />
+            <input id="allowed" className="input" placeholder="Any, or list them: example.com, wikipedia.org" value={allowed} onChange={(e) => setAllowed(e.target.value)} />
           </div>
-        </div>
-        <div className="row wrap" style={{ marginTop: 10, gap: 16 }}>
+          {backend === "browser" && (
+            <div className="field" id="profile-field">
+              <label htmlFor="profile-mode" className="craft-pro-colon">
+                Browser
+              </label>
+              <select id="profile-mode" className="select" value={profile} onChange={(e) => setProfile(e.target.value as "persistent" | "ephemeral")}>
+                <option value="persistent">Stay signed in to websites between tasks</option>
+                <option value="ephemeral">Start fresh, and forget everything afterwards</option>
+              </select>
+              {securityKey && !securityKey.available && profile === "persistent" && (
+                <span className="small dim" id="security-key-hint" title={securityKey.detail}>
+                  Security keys don't work here. Sign in with a one-time code instead.
+                </span>
+              )}
+            </div>
+          )}
           <CheckToggle checked={startPaused} onChange={setStartPaused}>
-            Start paused (step through manually)
+            Start paused, so I can go step by step
           </CheckToggle>
           <CheckToggle checked={autoApprove} onChange={setAutoApprove}>
-            Auto-approve sensitive actions
+            Don't ask me before risky steps
           </CheckToggle>
         </div>
       </details>
 
       {error && <div className="form-error">{error}</div>}
-      <div className="row">
-        <button
-          className="craft-btn craft-btn-primary btn primary"
-          type="submit"
-          disabled={submitting || !task.trim() || (mode === "replay" && !replayId.trim()) || (mode === "model" && !effectiveModel)}
-          id="btn-start"
-        >
-          {submitting ? "Starting…" : "Start task"}
+      <div className="row wrap">
+        <button className="craft-btn craft-btn-primary btn primary" type="submit" disabled={submitting || !ready} id="btn-start">
+          {submitting ? "Starting…" : start}
         </button>
-        <span className="small dim">
-          Defaults: {config.defaults.max_steps} steps · {Math.round(config.defaults.max_duration_s / 60)} min
-          {config.defaults.max_cost_usd != null ? ` · $${config.defaults.max_cost_usd} cap` : ""}
-        </span>
+        <span className="grow" />
+        {aside}
       </div>
     </form>
   );
 }
+
+/** "browser-smoke" and "wikipedia_article" as words. */
+const words = (id: string) => id.replace(/[-_]/g, " ").replace(/^./, (c) => c.toUpperCase());

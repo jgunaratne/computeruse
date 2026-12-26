@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api } from "../api";
 import { CheckToggle, Spinner, useAsync } from "../components/ui";
+import { ComputerPicker } from "../components/ComputerPicker";
 import { classNames, fmtCost, fmtMs, fmtPct, outcomeLabel } from "../lib/format";
 import type { Bucket, Outcome } from "../types";
 
@@ -31,14 +32,7 @@ export function MetricsPage() {
           <CheckToggle checked={includeEvals} onChange={setIncludeEvals} className="small">
             include evals
           </CheckToggle>
-          <select className="select sm-select" style={{ width: 160 }} value={backend} onChange={(e) => setBackend(e.target.value)} aria-label="Computer">
-            <option value="">all computers</option>
-            {(backends.data ?? []).map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.label}
-              </option>
-            ))}
-          </select>
+          <ComputerPicker all label="Show sessions on" className="sm-select" value={backend} onChange={setBackend} backends={backends.data ?? []} />
           <div className="craft-tab-strip btn-group" role="tablist" aria-label="Time window">
             {WINDOWS.map((w, i) => (
               <button

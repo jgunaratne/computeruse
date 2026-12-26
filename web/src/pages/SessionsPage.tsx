@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, wsUrl } from "../api";
+import { ComputerPicker } from "../components/ComputerPicker";
 import { NewSessionForm } from "../components/NewSessionForm";
 import { CheckToggle, Spinner, useAsync, useToast } from "../components/ui";
 import { Workspace } from "../components/Workspace";
@@ -100,14 +101,7 @@ export function SessionsPage({ id }: { id?: string }) {
           </button>
         </header>
         <div className="sessions-filter">
-          <select className="select sm-select" value={backend} onChange={(e) => setBackend(e.target.value)} aria-label="Show sessions on">
-            <option value="">All computers</option>
-            {(meta.data?.backends ?? []).map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.label}
-              </option>
-            ))}
-          </select>
+          <ComputerPicker all label="Show sessions on" className="sm-select" value={backend} onChange={setBackend} backends={meta.data?.backends ?? []} />
           <CheckToggle checked={hideEvals} onChange={setHideEvals} className="small" title="Leave out sessions that were part of an eval run">
             No evals
           </CheckToggle>

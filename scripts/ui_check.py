@@ -297,6 +297,24 @@ async def checks(page: Page, base: str, out: Path, check) -> None:
     check(bool(rows) and rows > 8, f"agents: the run log lists the messages ({rows})")
 
     # Narrow windows: nothing scrolls sideways.
+    # The computer picker: opens over everything, explains what is off, and works from the keyboard.
+    await goto("/sessions")
+    await page.js("document.querySelector('.task-form [role=tab]').click()")
+    await asyncio.sleep(0.2)
+    await page.js("document.querySelector('#backend').click()")
+    await asyncio.sleep(0.3)
+    check(await page.js("!!document.querySelector('.picker-menu:popover-open')"), "picker: opens in the top layer")
+    check(await page.js("[...document.querySelectorAll('.picker-item.is-off')].every(e => e.querySelector('.picker-detail')?.textContent)"),
+          "picker: computers that can't be used say why")
+    await shot("picker")
+    await page.js("document.querySelector('#backend').focus()")
+    for key in ("p", "Enter"):
+        for kind in ("keyDown", "keyUp"):
+            await page.call("Input.dispatchKeyEvent", type=kind, key=key, code=key, text=key if len(key) == 1 and kind == "keyDown" else "")
+    await asyncio.sleep(0.2)
+    check(await page.js("document.querySelector('#backend').dataset.value") == "simulated" and not await page.js("!!document.querySelector('.picker-menu')"),
+          "picker: type to find, Enter to choose")
+
     # Chats: a scripted task on the simulated computer, its memory, and a second message in the same chat.
     chat = get_json(f"{base}/api/threads", "POST", {"backend": "simulated", "model": "scripted"})["id"]
     script = [{"text": "First I wait.", "actions": [{"action": "wait", "duration": 0.2}]},

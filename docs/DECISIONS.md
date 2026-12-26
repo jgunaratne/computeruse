@@ -49,3 +49,11 @@ Numbered, append-only. Context / Decision / Consequences. Read before re-decidin
 **Decision.** Use system controls, type and colours in the app, and take only the default Craft accent (`#378ef0`) for the dark-mode tint. The Craft rules and probes keep covering `web/` only.
 
 **Consequences.** Dynamic Type, VoiceOver and dark mode come from iOS. The app does not follow the console's theme.
+
+## 7. A picker for rich choices, native selects for the rest
+
+**Context.** Decision #3 kept native `<select>` for its keyboard behaviour. Choosing a computer or a model needs more than a line of text: what it is, whether it can be used, and why not. Native options cut that off.
+
+**Decision.** `Picker` (`web/src/components/Picker.tsx`) composes the kit's `.craft-menu` for computers, models, demos and sessions. It follows the ARIA select-only combobox pattern: focus stays on the button, with arrows, Home/End, type-ahead, Enter and Esc. The menu uses the Popover API, so no scrolling panel clips it. Short, plain lists stay native.
+
+**Consequences.** No new dependency. `make ui-check` covers opening, reasons and the keyboard.
