@@ -58,6 +58,7 @@ struct Session: Codable, Identifiable, Equatable, Sendable {
 
     var operatorHasControl: Bool { metadata["operator_control"]?["active"]?.bool ?? false }
     var isMac: Bool { backend.hasPrefix("mac:") }
+    var isPhone: Bool { backend.hasPrefix("android:") }
     var isTerminal: Bool { backend.hasPrefix("terminal:") }
     var maxSteps: Int? { metadata["budget"]?["max_steps"]?.int }
     var finalText: String? { metadata["final_text"]?.string }

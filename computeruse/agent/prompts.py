@@ -36,6 +36,14 @@ BACKEND_NOTES = {
         "terminal's text, which is exact, so rely on it rather than on the picture. Use wait for slow commands and ctrl+c "
         "to stop one. Prefer commands that only read. Avoid full-screen programs and pagers (add --no-pager or | cat)."
     ),
+    "android": (
+        "You are operating someone's own Android phone. It has a touchscreen: left_click taps, right_click presses long, "
+        "left_click_drag swipes, and scroll scrolls the list under the coordinate. The keys that matter are Back, Home, "
+        "Recents and Return. There is no hover, and no address bar shortcut. To open an app, press Home and swipe up from the middle, or "
+        "use the search field. Tap a field before typing; only plain English characters can be typed. If the phone is "
+        "locked with a PIN, stop and ask. Some apps hide their screen, which then looks black. Do not call anyone, send "
+        "messages, buy anything or change settings unless the task asks for exactly that."
+    ),
     "docker": (
         "You are operating a sandboxed Linux desktop with Chromium filling the screen. "
         "Use the omnibox (ctrl+l) to navigate."
@@ -55,6 +63,10 @@ def system_prompt(backend: str, display: tuple[int, int], extra: str | None = No
     kind = backend_kind(backend)
     note = BACKEND_NOTES.get(kind, BACKEND_NOTES["remote"])
     shortcuts = "cmd+l, cmd+a, cmd+f, Tab" if kind == "mac" else "ctrl+l, ctrl+a, ctrl+f, Tab"
+    typing = "Type text with the `type` action; press keys with `key`."
+    if kind != "android":
+        typing = (f"Prefer keyboard shortcuts for navigation and text selection ({shortcuts}). Type text with the `type` action; "
+                  "press chords with `key`.")
     parts = [
         f"<SYSTEM_CAPABILITY>\n"
         f"* You control a computer through screenshots and a `computer` tool (mouse, keyboard, scrolling).\n"
@@ -62,7 +74,7 @@ def system_prompt(backend: str, display: tuple[int, int], extra: str | None = No
         f"* {note}\n"
         f"* Architecture: {platform.machine()}. Today's date is {now}.\n"
         f"* After every action you automatically receive a fresh screenshot; do not request extra screenshots unless the screen may still be changing, in which case use `wait`.\n"
-        f"* Prefer keyboard shortcuts for navigation and text selection ({shortcuts}). Type text with the `type` action; press chords with `key`.\n"
+        f"* {typing}\n"
         f"* Before clicking, locate the exact target in the latest screenshot and aim at its centre. If a click had no visible effect, do not repeat it blindly: zoom in on what changed, scroll, or try a different element.\n"
         f"* If text is too small to read reliably, use the `zoom` action (when available) on that region before acting.\n"
         f"* Dialogs, cookie banners and login walls are normal: dismiss them when they block the task. Never enter credentials or payment details unless the task explicitly provides them.\n"

@@ -8,6 +8,7 @@
     docker     Sandbox container from docker/Dockerfile (daemon + Chromium).
     x11        An existing X display (advanced / CI).
     mac:*, vm:*, terminal:*   The user's own machines, from machines.toml (see machines.py).
+    android:*  Phones and tablets that adb sees on this machine.
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from computeruse.computer.agentd import AgentdTerminal
+from computeruse.computer.android import AndroidComputer, list_phones
 from computeruse.computer.base import Computer, ComputerError
 from computeruse.computer.ghostmac import GhostMacComputer
 from computeruse.computer.machines import Machine, MachinesError, load_machines
@@ -119,7 +121,18 @@ class BackendRegistry:
             else:
                 found = await asyncio.gather(*(self._probe(m) for m in self.machines))
                 self._machine_infos = [info for infos in found for info in infos]
+            self._machine_infos += await self._phones()
             self._machines_at = time.monotonic()
+
+    @staticmethod
+    async def _phones() -> list[BackendInfo]:
+        try:
+            phones = await list_phones()
+        except ComputerError as e:
+            log.warning("cannot list Android phones: %s", e)
+            return []
+        return [BackendInfo(id=f"android:{p.serial}", label=f"{p.name} (Android)", available=p.problem is None, reason=p.problem,
+                            isolated=False, description="The screen of this phone, through adb.") for p in phones]
 
     async def _probe(self, m: Machine) -> list[BackendInfo]:
         if m.kind == "terminal":
@@ -249,6 +262,8 @@ class BackendRegistry:
                 raise RuntimeError("remote backend requires a daemon URL")
             return RemoteComputer(url, token=options.get("token") or s.remote_daemon_token,
                                   name="remote", live_view=s.remote_live_view_url)
+        if backend_id.startswith("android:"):
+            return AndroidComputer(backend_id.partition(":")[2])
         if m := self.machine(backend_id):
             if m.kind == "mac":
                 return self._mac(m)

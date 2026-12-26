@@ -17,7 +17,7 @@ Web console (React/TS) ──HTTP/WS──► API server + agent loop (FastAPI) 
 - **Guardrails:** blocked key chords, domain allow/block lists, approval gates for credentials, card numbers and destructive shell commands, and granular per-operation tool permissions (*Always allow*, *Ask every time*, *Never allow*, *Custom*). Per-session overrides can only tighten them.
 - **Operator console:** built on the **Craft Design System** (`web/public/vendor/craft-ds/`, 14 themes across Pro, Studio, and Classic grammars + 4 UI font scales + `?theme=`/`?font=` deep links), with live preview, a timeline with the model's reasoning, action overlays, frame scrubbing with `?step=N` deep links, pause/step/cancel, take-control, an Assistant drawer that can supervise and drive the computer, a drag-and-drop **Agents** flow canvas, and a **Schedules** tab for recurring automations.
 - **Chats:** talk to the agent about one computer at a time. Each chat has its own history and memory, and shows the agent's thinking, its steps and the live screen.
-- **Your own machines:** Macs, Proxmox VMs and terminals from one server, on your network or through agentd. See [docs/REMOTE.md](docs/REMOTE.md).
+- **Your own machines:** Macs, Proxmox VMs, Android phones and terminals from one server, on your network or through agentd. See [docs/REMOTE.md](docs/REMOTE.md).
 - **iPhone app:** native SwiftUI client in [`ios/`](ios/README.md) with chats, live view, approvals, touch control, dictation and schedules. Pair it with `computeruse pair`.
 - **Evals:** YAML suites with verifiers, negative controls, replay of recorded sessions, and a CI pass-rate gate. Every event lands in SQLite, which feeds metrics like false-completion rate and p95 action latency.
 

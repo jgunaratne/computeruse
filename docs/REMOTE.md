@@ -9,6 +9,7 @@ computer in the console, the iPhone app and the CLI.
 | `[proxmox.NAME]` | `vm:NAME/VMID`, one per VM | the VM's display, as in the Proxmox console | nothing; works for any guest, even during boot |
 | `[terminal.NAME]` | `terminal:NAME` | a shell over SSH | an SSH server |
 | `[agentd.NAME]` | `terminal:NAME` | commands over HTTPS, from anywhere | [agentd](https://github.com/jgunaratne/agentd) |
+| none needed | `android:SERIAL` | an Android phone or tablet: screen, touch, keys | nothing; USB debugging must be on |
 
 A terminal suits administration: exact text instead of screenshots, and cheaper. Use the display for
 desktop apps, installers and guests with no network.
@@ -58,6 +59,24 @@ hypervisor set `approve = "all"`, which asks before every command.
 **Mac.** Install GhostMacAgent, allow it Screen Recording and Accessibility, and copy its token from
 `~/.ghostmac-token`. Drags need a GhostMacAgent with the `drag` input.
 
+**Android phones.** Install adb on the server (`apt install adb`). On the phone, tap *Build number* seven times
+under Settings > About phone, then turn on *USB debugging* under Developer options. Some makers add *USB debugging
+(Security settings)*, which is needed too. Then connect it:
+
+- **By cable** to the machine the server runs on. Unlock the phone and allow the computer when it asks. For a server in
+  a virtual machine, pass the USB port through in Proxmox; for a container, Wi-Fi is simpler.
+- **Over Wi-Fi** (Android 11 or later): under Developer options > Wireless debugging choose *Pair device with pairing
+  code*, then as the user the server runs as:
+
+  ```bash
+  sudo -u computeruse adb pair PHONE_IP:PAIRING_PORT      # asks for the code
+  sudo -u computeruse adb connect PHONE_IP:PORT           # the port on the main Wireless debugging page
+  ```
+
+The phone then appears by itself. Its screen stays on while a task runs, and the old setting returns afterwards. Good to
+know: only plain English characters can be typed, banking and other protected apps show black, and a phone locked with a
+PIN needs you to unlock it.
+
 Check everything with `uv run computeruse doctor`.
 
 ## Over the internet with agentd
@@ -93,8 +112,9 @@ device, and revoke it with `agentd token revoke` when the device is gone.
 | | Frames per second while the picture moves |
 |---|---|
 | VM display, SSH terminal | 24, and 30 while you are in control |
+| Android phone | 24, from the phone's own screen recording |
 | agentd terminal | about 5: output is polled over HTTPS |
-| Mac | limited by GhostMacAgent, which takes a new screenshot per request |
+| Mac | up to 20, from GhostMacAgent's own video stream; each still picture is replaced by a sharp screenshot |
 
 Nothing is sent while the screen stands still. `COMPUTERUSE_PREVIEW_FPS` and
 `COMPUTERUSE_CONTROL_PREVIEW_FPS` change the limits.

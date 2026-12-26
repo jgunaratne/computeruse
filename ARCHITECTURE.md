@@ -134,6 +134,8 @@ session so a crash there cannot take the server down.
 | `computeruse/server/routes.py` | REST + WebSocket API under `/api`, `InputPump` for operator input |
 | `computeruse/server/threads.py`, `thread_routes.py` | `ThreadService` and `/api/threads*`: chats with the agent. A message becomes a session (or steers the running one); `build_context` gives it the chat's earlier turns and memory through `system_prompt_extra`; `<remember>` tags in replies are stored and hidden |
 | `computeruse/computer/machines.py` | `machines.toml` → computers (`mac:`, `vm:`, `terminal:`), listed by `BackendRegistry.refresh()` |
+| `computeruse/computer/video.py` | `LiveVideo`: decodes a machine's H.264 stream for the live view and swaps in a screenshot when the picture stands still. The server runs on the asyncio loop, not uvloop, which can deadlock when it starts a process while video is decoded |
+| `computeruse/computer/android.py` | Phones through adb: `screencap` for exact frames, decoded `screenrecord` H.264 for the live view, `input` for touch; every device adb lists is a computer |
 | `computeruse/computer/ghostmac.py`, `proxmox.py` + `vnc.py`, `terminal.py`, `agentd.py` | Macs through GhostMacAgent, VM consoles through the Proxmox API (RFB client), shells over SSH (drawn by pyte, with exact text as output), shells through agentd tasks |
 | `computeruse/server/chat.py` | `ChatService`: the console's assistant panel — tool-less Antigravity conversations, non-blocking turns, session grounding (`session_context`) |
 | `computeruse/server/schemas.py` | Request/response models |

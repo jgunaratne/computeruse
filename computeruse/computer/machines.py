@@ -5,6 +5,8 @@ Each entry becomes a computer the agent can drive, with an id of the form `<kind
     mac:mini          a Mac, through the ghost-mac agent
     vm:home/101       a Proxmox VM, through its console (every VM the token can see is listed)
     terminal:pve1     a shell on any machine, over SSH, or through an agentd node
+
+Android phones need no entry: `android:<serial>` appears when adb sees one (see android.py).
 """
 
 from __future__ import annotations
@@ -14,7 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-REAL_MACHINES = ("desktop", "mac", "vm")  # one screen, one pointer: one session at a time
+REAL_MACHINES = ("desktop", "mac", "vm", "android")  # one screen, one pointer: one session at a time
 REQUIRED = {"mac": ("url", "token"), "proxmox": ("url", "token_id", "token_secret"), "terminal": ("ssh",),
             "agentd": ("url", "token")}
 OPTIONAL = {"mac": ("name",), "proxmox": ("name", "ca_file", "verify_tls"), "terminal": ("name", "approve"),

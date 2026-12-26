@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type PointerEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ClipboardEvent, type KeyboardEvent, type PointerEvent } from "react";
 import type { Step } from "../lib/timeline";
 import { classNames } from "../lib/format";
 import { WheelAccumulator, buttonClick, keyAction, modifierChord, toDisplayCoordinate } from "../lib/input";
@@ -254,7 +254,10 @@ export function ScreenView(p: ScreenViewProps) {
   ) : null;
 
   return (
-    <div className={classNames("screen", p.control && "control", p.controlPending && "control-pending")}>
+    <div
+      className={classNames("screen", h > w && "portrait", p.control && "control", p.controlPending && "control-pending")}
+      style={{ "--screen-ratio": w / h } as CSSProperties}
+    >
       <div
         ref={innerRef}
         className="screen-inner"

@@ -624,6 +624,15 @@ function ChatScreen({ session, stream, timeline, computer }: { session: Session 
         {active && !held && status === "running" && button("Pause", "secondary", () => run("pause"), "btn-pause")}
         {active && button("Stop", "danger", () => run("cancel"), "btn-stop")}
       </div>
+      {control && session.backend.startsWith("android:") && (
+        <div className="chats-phone-keys">
+          {["Back", "Home", "Recents"].map((key) => (
+            <button key={key} type="button" className="craft-btn craft-btn-secondary btn" onClick={() => onInput({ action: "key", text: key })}>
+              {key}
+            </button>
+          ))}
+        </div>
+      )}
       <ScreenView
         display={display}
         src={src}

@@ -6,7 +6,7 @@ Mac and phone experience, computeruse in the harness.
 
 | | computeruse | ghost-mac |
 |---|---|---|
-| Computers | Linux browser, GNOME, Docker, remote VM, simulator; now Macs, Proxmox VMs, terminals | macOS |
+| Computers | Linux browser, GNOME, Docker, remote VM, simulator; now Macs, Proxmox VMs, Android phones, terminals | macOS |
 | Models | Claude, Gemini, Antigravity | Gemini |
 | Live view | JPEG previews, up to 24 fps (30 in control) | H.264, 20 fps |
 | Manual control | Pauses the agent, then briefs it on what you did | Input goes straight in |
@@ -35,8 +35,8 @@ The ideas behind ghost-mac's follow-ups and memory are here too, as chats.
 
 ## Worth doing next, in this order
 
-1. **A faster view of the Mac.** Each frame is a full screenshot request. ghost-mac already encodes H.264 at
-   20 fps for its own app; reading that stream would match it.
+1. **30 fps from the Mac.** computeruse decodes the stream ghost-mac makes for its own app, which is set to 20 fps,
+   960 pixels wide and 1.8 Mbit/s in `H264StreamService.swift`. Raising those is all it takes.
 2. **Secrets the model never sees.** Let `type` accept a placeholder such as `{{secret:bank_pass}}`,
    replaced just before `computer.execute()`, after the action has been recorded. No new tool is
    needed, so every provider works. ghost-mac types a secret into whatever has focus. Here each secret

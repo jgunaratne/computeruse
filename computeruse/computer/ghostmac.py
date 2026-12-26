@@ -14,9 +14,12 @@ import asyncio
 import io
 import re
 import time
+from collections.abc import Awaitable, Callable
 from typing import Any
 
+import av
 import httpx
+import websockets
 from PIL import Image
 
 from computeruse.computer.actions import (
@@ -33,10 +36,12 @@ from computeruse.computer.actions import (
     Wait,
 )
 from computeruse.computer.base import Computer, ComputerError, ComputerHealth, DisplayInfo, Frame
+from computeruse.computer.video import LiveVideo
 
 MAX_WIDTH = 1920  # wider screens are captured at this width; positions are relative, so nothing else changes
 SCROLL_LINES = 3  # lines per wheel click
 DOUBLE_CLICK_S = 0.4  # a second click this soon after the first, on the same spot, is a double-click
+START = b"\0\0\0\1"
 CLICK_SLOP = 4  # a press and release closer than this (pixels) is a click
 
 # xdotool / X11 names → the names in ghost-mac's key map.
@@ -77,6 +82,45 @@ def mac_keys(chord: str) -> list[str]:
     return list(dict.fromkeys(keys))
 
 
+class MacVideo(LiveVideo):
+    """The H.264 stream GhostMacAgent makes for its own app: a WebSocket of parameter sets and frames."""
+
+    def __init__(self, base_url: str, token: str | None, screenshot: Callable[[], Awaitable[Image.Image]]) -> None:
+        super().__init__(screenshot)
+        self._url = "ws" + base_url.rstrip("/").removeprefix("http") + "/stream"
+        self._headers = {"Authorization": f"Bearer {token}"} if token else {}
+
+    async def _stream(self) -> None:
+        codec, header = self._decoder(), b""
+        try:
+            async with websockets.connect(self._url, additional_headers=self._headers, max_size=None, open_timeout=8) as ws:
+                while self.watched:
+                    try:
+                        packet = await asyncio.wait_for(ws.recv(), 2)
+                    except TimeoutError:
+                        continue  # nothing moves
+                    if not isinstance(packet, bytes) or len(packet) < 3:
+                        continue
+                    if packet[0] == 1:
+                        header = b"".join(START + nal for nal in split_nals(packet[1:], 2))
+                    elif packet[0] == 2 and header:
+                        data = b"".join(START + nal for nal in split_nals(packet[2:], 4))
+                        frame = av.Packet(header + data if packet[1] & 1 else data)
+                        await self._decode(codec, lambda frame=frame: [frame])
+        except websockets.WebSocketException as e:
+            raise ComputerError(f"the Mac's video stream ended: {e}") from e
+
+
+def split_nals(data: bytes, size: int) -> list[bytes]:
+    """H.264 units that are each preceded by their length, in `size` bytes."""
+    nals, at = [], 0
+    while at + size <= len(data):
+        length = int.from_bytes(data[at:at + size], "big")
+        nals.append(data[at + size:at + size + length])
+        at += size + length
+    return nals
+
+
 class GhostMacComputer(Computer):
     name = "mac"
     live_preview = True
@@ -87,6 +131,7 @@ class GhostMacComputer(Computer):
             base_url=base_url.rstrip("/"), timeout=timeout, transport=transport,
             headers={"Authorization": f"Bearer {token}"} if token else {})
         self._display = DisplayInfo(width=0, height=0)
+        self._video = MacVideo(base_url, token, self._picture)
         self._pressed_at: tuple[int, int] | None = None
         self._pointer: tuple[int, int] | None = None
         self._last_click: tuple[tuple[int, int], float] | None = None
@@ -136,6 +181,7 @@ class GhostMacComputer(Computer):
         self._display = DisplayInfo(width=frame.width, height=frame.height)
 
     async def stop(self) -> None:
+        await self._video.stop()
         await self._client.aclose()
 
     # -- screen --------------------------------------------------------------
@@ -155,7 +201,12 @@ class GhostMacComputer(Computer):
             return Frame.from_image(img.convert("RGB"))
 
     async def preview_jpeg(self, quality: int = 55) -> bytes:
-        return await self._jpeg(1280, quality / 100)
+        return await self._video.jpeg(quality)
+
+    async def _picture(self) -> Image.Image:
+        jpeg = await self._jpeg(1280, 0.8)
+        with Image.open(io.BytesIO(jpeg)) as img:
+            return img.convert("RGB")
 
     # -- input ---------------------------------------------------------------
 

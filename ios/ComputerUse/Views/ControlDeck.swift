@@ -37,8 +37,19 @@ struct ControlDeck: View {
         ("Start of the line", "ctrl+a"), ("End of the line", "ctrl+e"), ("Delete the line", "ctrl+u"),
     ]
 
+    private static let phoneKeys: [(label: String, key: String, name: String)] = [
+        ("Back", "Back", "Back"), ("Home", "Home", "Home"), ("Recents", "Recents", "Recent apps"), ("⏎", "Return", "Return"),
+        ("Vol −", "VolumeDown", "Volume down"), ("Vol +", "VolumeUp", "Volume up"), ("Power", "Power", "Power"),
+    ]
+
+    private static let phoneShortcuts: [(label: String, chord: String)] = [
+        ("Select all", "ctrl+a"), ("Copy", "ctrl+c"), ("Paste the phone's clipboard", "ctrl+v"),
+    ]
+
+    private var isPhone: Bool { stream.session?.isPhone ?? false }
+
     private var shortcuts: [(label: String, chord: String)] {
-        stream.isTerminal ? Self.terminalShortcuts : isMac ? Self.macShortcuts : Self.shortcuts
+        stream.isTerminal ? Self.terminalShortcuts : isPhone ? Self.phoneShortcuts : isMac ? Self.macShortcuts : Self.shortcuts
     }
 
     private var isMac: Bool { stream.session?.isMac ?? false }
@@ -47,15 +58,17 @@ struct ControlDeck: View {
         VStack(spacing: 10) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
-                    ForEach(Modifier.ordered(isMac: isMac)) { modifier in
-                        keyButton(modifier.label(isMac: isMac), isOn: modifiers.contains(modifier)) {
-                            modifiers.formSymmetricDifference([modifier])
+                    if !isPhone {
+                        ForEach(Modifier.ordered(isMac: isMac)) { modifier in
+                            keyButton(modifier.label(isMac: isMac), isOn: modifiers.contains(modifier)) {
+                                modifiers.formSymmetricDifference([modifier])
+                            }
+                            .accessibilityAddTraits(modifiers.contains(modifier) ? .isSelected : [])
+                            .accessibilityHint("Applies to the next key")
                         }
-                        .accessibilityAddTraits(modifiers.contains(modifier) ? .isSelected : [])
-                        .accessibilityHint("Applies to the next key")
+                        Divider().frame(height: 22)
                     }
-                    Divider().frame(height: 22)
-                    ForEach(Self.keys, id: \.key) { item in
+                    ForEach(isPhone ? Self.phoneKeys : Self.keys, id: \.key) { item in
                         keyButton(item.label) { press(item.key) }.accessibilityLabel(item.name)
                     }
                 }
@@ -119,6 +132,8 @@ struct ControlDeck: View {
         } message: {
             Text(stream.isTerminal
                  ? "Tap the screen to type. Swipe to scroll. Commands run as soon as you press Return.\n\nPinch to zoom in on small text. Use two fingers to move around."
+                 : isPhone
+                 ? "Tap, swipe and hold as you would on the phone itself. A drag plays when you lift your finger.\n\nPinch to zoom in. Use two fingers to move around."
                  : "Tap to click. Swipe to scroll. Hold to right-click, or hold and move to drag.\n\nPinch to zoom in on small buttons. Use two fingers to move around.")
         }
         .onChange(of: stream.canSendInput, initial: true) { _, isReady in

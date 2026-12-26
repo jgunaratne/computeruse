@@ -1022,6 +1022,10 @@ p {
   width: 100%;
   margin: 0 auto;
 }
+/* A phone is taller than it is wide: fit its height instead. */
+.screen.portrait .screen-inner {
+  max-width: calc((100vh - var(--topbar-h) - 120px) * var(--screen-ratio));
+}
 .screen img {
   display: block;
   width: 100%;
@@ -3777,9 +3781,15 @@ body.flow-dragging .flow-node-head {
   z-index: 5;
   background: var(--cu-chrome);
 }
+.chats-phone-keys {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px;
+}
 /* Fit the whole screen in view: as wide as the column, and never taller than it. */
 .chats-screen .screen {
-  max-width: calc((100vh - var(--topbar-h) - 48px) * 16 / 10);
+  max-width: calc((100vh - var(--topbar-h) - 48px) * var(--screen-ratio, 1.6));
   margin: 0 auto;
 }
 @container main (max-width: 1100px) {
@@ -3797,7 +3807,7 @@ body.flow-dragging .flow-node-head {
     grid-area: 1 / 2;
   }
   .chats-screen .screen {
-    max-width: calc((46vh - 48px) * 16 / 10);
+    max-width: calc((46vh - 48px) * var(--screen-ratio, 1.6));
   }
   .chats-start {
     grid-row: 1 / -1;

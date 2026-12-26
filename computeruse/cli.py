@@ -38,7 +38,9 @@ def cmd_serve(args: argparse.Namespace) -> int:
         # Reachable from other machines: never without a token (the API drives real computers).
         s.access_token = load_or_create_token(s.data_dir)
     uvicorn.run(create_app(s), host=host, port=port, log_level="info" if not args.quiet else "warning",
-                ws_ping_interval=20, ws_ping_timeout=20)
+                ws_ping_interval=20, ws_ping_timeout=20,
+                # uvloop forks to start a process, which can deadlock the server while live video is being decoded.
+                loop="asyncio")
     return 0
 
 
