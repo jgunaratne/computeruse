@@ -1,17 +1,20 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api, wsUrl } from "../api";
 import { NewSessionForm } from "../components/NewSessionForm";
-import { CheckToggle, Empty, Spinner, StatusPill, VerdictPill, useAsync, useNow, useToast } from "../components/ui";
-import { navigate } from "../hooks/useRoute";
-import { fmtCost, fmtDuration, fmtRelative, truncate } from "../lib/format";
+import { CheckToggle, Spinner, useAsync, useToast } from "../components/ui";
+import { Workspace } from "../components/Workspace";
+import { Link, navigate } from "../hooks/useRoute";
+import { classNames, fmtRelative, outcomeLabel, statusLabel, statusTone } from "../lib/format";
 import type { Session } from "../types";
+import { SessionPage } from "./SessionPage";
 
 /** Task text for operator-driven browser sessions (sign-in to internal systems, seeding the persistent profile). */
 export const MANUAL_TASK =
   "Manual browsing session: the operator is signing in to internal systems and may hand control back with further instructions. " +
   "When resumed, take a screenshot and wait for guidance; do not navigate away or close tabs on your own.";
 
-export function SessionsPage() {
+/** Every task the agent ran: the list, and either the open one or the form for a new one. */
+export function SessionsPage({ id }: { id?: string }) {
   const toast = useToast();
   const meta = useAsync(async () => {
     const [backends, config, demos] = await Promise.all([api.backends(), api.config(), api.demoTasks()]);
@@ -21,7 +24,6 @@ export function SessionsPage() {
   const [hideEvals, setHideEvals] = useState(false);
   const [manualBusy, setManualBusy] = useState(false);
   const list = useAsync(() => api.sessions({ limit: 200, backend: backend || undefined }), [backend], { pollMs: 30000 });
-  const now = useNow(true, 5000);
 
   // Live updates: the global feed pushes a fresh session snapshot with every event.
   useEffect(() => {
@@ -57,7 +59,6 @@ export function SessionsPage() {
   }, [backend, list.setData]);
 
   const sessions = (list.data ?? []).filter((s) => !hideEvals || !s.eval_run_id);
-  const activeCount = sessions.filter((s) => !s.terminal).length;
 
   const browser = meta.data?.backends.find((b) => b.id === "browser");
   const canManual = !!browser?.available && !!meta.data?.config.models_available;
@@ -86,107 +87,78 @@ export function SessionsPage() {
     }
   };
 
+  const computers = useMemo(() => new Map((meta.data?.backends ?? []).map((b) => [b.id, b.label])), [meta.data]);
+
   return (
-    <div className="page fade-in">
-      <div className="page-head">
-        <div>
-          <h1>Sessions</h1>
-          <p className="sub">Give the agent a task, then watch every screenshot, decision and action as it works.</p>
-        </div>
-        {meta.data && (
-          <button
-            type="button"
-            className="craft-btn craft-btn-secondary btn"
-            id="btn-manual-session"
-            onClick={() => void startManual()}
-            disabled={!canManual || manualBusy}
-            title={manualTitle}
-          >
-            {manualBusy ? (
-              "Starting…"
-            ) : (
-              <>
-                <span className="craft-icon craft-icon-sm" data-craft-icon="lock" aria-hidden="true" />
-                Sign in / browse manually
-              </>
-            )}
+    <Workspace name="sessions" open={!!id} defaults={{ list: 232, side: 360 }}>
+      <aside className="ws-list" aria-label="Your sessions">
+        <header className="ws-bar">
+          <span className="ws-heading">Sessions</span>
+          <button type="button" className="craft-btn-compact btn sm" onClick={() => navigate("/sessions")} id="btn-new-session">
+            <span className="craft-icon craft-icon-sm" data-craft-icon="plus" aria-hidden="true" />
+            New task
           </button>
-        )}
-      </div>
-
-      {meta.data ? <NewSessionForm backends={meta.data.backends} config={meta.data.config} demos={meta.data.demos} /> : meta.error ? <div className="notice bad">Cannot reach the API: {meta.error}</div> : <Spinner />}
-
-      <div className="craft-panel card" style={{ marginTop: 18 }}>
-        <div className="card-head">
-          <div className="row">
-            <h2>Recent sessions</h2>
-            {activeCount > 0 && <span className="pill live">{activeCount} active</span>}
-          </div>
-          <div className="row">
-            <CheckToggle checked={hideEvals} onChange={setHideEvals} className="small">
-              hide eval runs
-            </CheckToggle>
-            <select className="select sm-select" style={{ width: 170 }} value={backend} onChange={(e) => setBackend(e.target.value)} aria-label="Filter by computer">
-              <option value="">all computers</option>
-              {(meta.data?.backends ?? []).map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.label}
-                </option>
-              ))}
-            </select>
+        </header>
+        <div className="sessions-filter">
+          <select className="select sm-select" value={backend} onChange={(e) => setBackend(e.target.value)} aria-label="Show sessions on">
+            <option value="">All computers</option>
+            {(meta.data?.backends ?? []).map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.label}
+              </option>
+            ))}
+          </select>
+          <CheckToggle checked={hideEvals} onChange={setHideEvals} className="small" title="Leave out sessions that were part of an eval run">
+            No evals
+          </CheckToggle>
+        </div>
+        <div className="ws-rows">
+          {sessions.map((s) => (
+            <div key={s.id} className={classNames("chat-recent-row", s.id === id && "current")}>
+              <Link to={`/sessions/${s.id}`} className="chat-recent-open" aria-current={s.id === id ? "page" : undefined} title={s.task} id={`session-${s.id}`}>
+                <span className="chat-recent-title">{s.task}</span>
+                <span className="dim">
+                  <span className={classNames("status-dot", s.eval_passed === false ? "bad" : statusTone(s.status))} />
+                  {rowState(s)} · {fmtRelative(s.created_at)} · {computers.get(s.backend) ?? s.backend}
+                </span>
+              </Link>
+            </div>
+          ))}
+          {list.data && sessions.length === 0 && <p className="small dim">{backend || hideEvals ? "No sessions match." : "Your sessions appear here."}</p>}
+          {list.loading && !list.data && <Spinner />}
+        </div>
+      </aside>
+      {id ? (
+        <SessionPage key={id} id={id} computers={computers} />
+      ) : (
+        <div className="ws-start">
+          <div className="ws-start-box">
+            {meta.data ? (
+              <NewSessionForm
+                backends={meta.data.backends}
+                config={meta.data.config}
+                demos={meta.data.demos}
+                aside={
+                  <button type="button" className="craft-btn-compact btn sm" id="btn-manual-session" onClick={() => void startManual()} disabled={!canManual || manualBusy} title={manualTitle}>
+                    {manualBusy ? "Starting…" : "Sign in to websites yourself"}
+                  </button>
+                }
+              />
+            ) : meta.error ? (
+              <div className="notice bad">Can't reach the server: {meta.error}</div>
+            ) : (
+              <Spinner />
+            )}
           </div>
         </div>
-        {list.loading && !list.data ? (
-          <div className="empty">
-            <Spinner />
-          </div>
-        ) : sessions.length === 0 ? (
-          <Empty>No sessions yet. Start one above — try a scripted demo if you have no API key.</Empty>
-        ) : (
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Status</th>
-                <th>Task</th>
-                <th>Computer</th>
-                <th>Model</th>
-                <th className="num">Steps</th>
-                <th className="num">Duration</th>
-                <th className="num">Cost</th>
-                <th>Verdict</th>
-                <th>When</th>
-              </tr>
-            </thead>
-            <tbody>
-              {sessions.map((s) => (
-                <tr key={s.id} className="clickable" onClick={() => navigate(`/sessions/${s.id}`)} id={`session-${s.id}`}>
-                  <td>
-                    <StatusPill status={s.status} />
-                  </td>
-                  <td title={s.task} style={{ maxWidth: 420 }}>
-                    <div>{truncate(s.task, 90)}</div>
-                    {s.outcome && s.outcome !== "completed" && <div className="small dim">{truncate(s.outcome_reason ?? s.outcome, 90)}</div>}
-                    {s.eval_task_id && <div className="small dim mono">eval · {s.eval_task_id}</div>}
-                  </td>
-                  <td>{s.backend}</td>
-                  <td className="mono small">
-                    <span className="ellipsis" style={{ maxWidth: 220 }} title={s.model}>
-                      {s.model}
-                    </span>
-                  </td>
-                  <td className="num">{s.steps}</td>
-                  <td className="num">{fmtDuration(s.duration_ms ?? (s.started_at && !s.terminal ? now - s.started_at * 1000 : null))}</td>
-                  <td className="num">{fmtCost(s.cost_usd)}</td>
-                  <td>
-                    <VerdictPill s={s} />
-                  </td>
-                  <td className="dim small nowrap">{fmtRelative(s.created_at)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
-    </div>
+      )}
+    </Workspace>
   );
+}
+
+function rowState(s: Session): string {
+  if (s.eval_passed === true) return "Verified";
+  if (s.eval_passed === false) return "Not verified";
+  if (!s.terminal) return s.status === "awaiting_approval" ? "Needs your OK" : statusLabel[s.status];
+  return s.outcome === "completed" || !s.outcome ? statusLabel[s.status] : outcomeLabel[s.outcome];
 }

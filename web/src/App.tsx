@@ -15,7 +15,6 @@ import { ChatsPage } from "./pages/ChatsPage";
 import { EvalsPage } from "./pages/EvalsPage";
 import { MetricsPage } from "./pages/MetricsPage";
 import { SchedulesPage } from "./pages/SchedulesPage";
-import { SessionPage } from "./pages/SessionPage";
 import { SessionsPage } from "./pages/SessionsPage";
 
 const CHAT_OPEN_KEY = "cu:chat:open";
@@ -68,7 +67,7 @@ export function App() {
               <span className="craft-icon nav-icon" data-craft-icon="message-square" aria-hidden="true" />
               <span>Chats</span>
             </Link>
-            <Link to="/" title="Sessions" className={route.name === "sessions" || route.name === "session" ? "active" : ""}>
+            <Link to="/sessions" title="Sessions" className={route.name === "sessions" || route.name === "session" ? "active" : ""}>
               <span className="craft-icon nav-icon" data-craft-icon="monitor" aria-hidden="true" />
               <span>Sessions</span>
             </Link>
@@ -173,9 +172,8 @@ export function App() {
         </aside>
         <div className="body">
           <main>
-            {route.name === "sessions" && <SessionsPage />}
             {route.name === "chats" && <ChatsPage id={route.id} />}
-            {route.name === "session" && <SessionPage key={route.id} id={route.id} />}
+            {(route.name === "sessions" || route.name === "session") && <SessionsPage id={route.name === "session" ? route.id : undefined} />}
             {route.name === "agents" && <AgentsPage flowId={route.id} />}
             {route.name === "schedules" && <SchedulesPage scheduleId={route.id} />}
             {route.name === "metrics" && <MetricsPage />}

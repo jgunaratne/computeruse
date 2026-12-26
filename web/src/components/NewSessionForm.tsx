@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { api } from "../api";
 import { navigate } from "../hooks/useRoute";
 import { classNames, fmtRelative } from "../lib/format";
@@ -9,7 +9,7 @@ import { CheckToggle, useToast } from "./ui";
 
 type Mode = "model" | "scripted" | "replay";
 
-export function NewSessionForm({ backends, config, demos }: { backends: Backend[]; config: Config; demos: DemoTask[] }) {
+export function NewSessionForm({ backends, config, demos, aside }: { backends: Backend[]; config: Config; demos: DemoTask[]; aside?: ReactNode }) {
   const toast = useToast();
   const live = useModels({ models: config.models, discovery: config.models_discovery, defaultModel: config.model });
   const [mode, setMode] = useState<Mode>(config.models_available ? "model" : "scripted");
@@ -97,9 +97,11 @@ export function NewSessionForm({ backends, config, demos }: { backends: Backend[
     .map(([p, st]) => `${p}: ${st.reason}`);
 
   return (
-    <form className="craft-panel card pad stack" onSubmit={submit} id="new-session-form">
+    <form className="stack" onSubmit={submit} id="new-session-form">
       <div className="row wrap" style={{ justifyContent: "space-between" }}>
-        <h2>New task</h2>
+        <h1>New task</h1>
+        <span className="grow" />
+        {aside}
         <div className="craft-tab-strip btn-group" role="tablist" aria-label="Task mode">
           <button
             type="button"
@@ -307,7 +309,7 @@ export function NewSessionForm({ backends, config, demos }: { backends: Backend[
           disabled={submitting || !task.trim() || (mode === "replay" && !replayId.trim()) || (mode === "model" && !effectiveModel)}
           id="btn-start"
         >
-          {submitting ? "Starting…" : "Start session"}
+          {submitting ? "Starting…" : "Start task"}
         </button>
         <span className="small dim">
           Defaults: {config.defaults.max_steps} steps · {Math.round(config.defaults.max_duration_s / 60)} min

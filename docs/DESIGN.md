@@ -63,10 +63,10 @@ Project-specific semantic values use the `--cu-*` prefix in `web/src/styles.css`
 | Screen / component | Built from | Project class | File |
 |---|---|---|---|
 | App shell & navigation dock | `.craft-app`, `.craft-icon`, `.craft-btn-compact`, `.craft-pro-colon` | `.app`, `.sidebar`, `.nav`, `.appearance-box`, `.env`, `.body` | `web/src/App.tsx` |
-| Chats workspace | `.craft-status-bar`, `.craft-btn-compact`, kit options-bar height | `.chats`, `.chats-bar`, `.chats-canvas`, `.chats-status` | `web/src/pages/ChatsPage.tsx` |
+| Workspaces (Chats, Sessions) | `.craft-status-bar`, `.craft-btn-compact`, `.craft-icon-btn`, kit options-bar height | `.ws`, `.ws-bar`, `.ws-list`, `.ws-main`, `.ws-canvas`, `.ws-side`, `.ws-status`, `.ws-handle` | `web/src/components/Workspace.tsx` (panels, resizing), `web/src/components/ScreenPane.tsx` (toolbar, screen, status bar), `web/src/pages/ChatsPage.tsx`, `web/src/pages/SessionsPage.tsx` |
 | Shared status pills, toggles & toasts | `.craft-checkbox`, `.craft-toggle.is-adaptive`, `.craft-check-row`, `.craft-icon-btn`, `.craft-panel` | `.pill`, `.check`, `.toasts`, `.toast` | `web/src/components/ui.tsx` |
-| Sessions list & New Task form | `.craft-panel`, `.craft-tab-strip`, `.craft-tab`, `.craft-btn`, `.craft-btn-primary`, `.craft-btn-secondary`, `.craft-btn-compact`, `.craft-pro-colon` | `.page`, `.card`, `.form-grid`, `.table` | `web/src/pages/SessionsPage.tsx`, `web/src/components/NewSessionForm.tsx`, `web/src/components/ModelSelect.tsx` |
-| Live Session viewer, Screen & Timeline | `.craft-panel`, `.craft-tab-strip`, `.craft-tab`, `.craft-btn`, `.craft-btn-primary`, `.craft-btn-secondary`, `.craft-btn-danger`, `.craft-btn-compact`, `.craft-icon-btn` | `.session-layout`, `.screen-card`, `.screen`, `.controls`, `.timeline`, `.turn`, `.step` | `web/src/pages/SessionPage.tsx`, `web/src/components/ScreenView.tsx`, `web/src/components/Controls.tsx`, `web/src/components/Timeline.tsx` |
+| New task form | `.craft-panel`, `.craft-tab-strip`, `.craft-tab`, `.craft-btn`, `.craft-btn-primary`, `.craft-btn-secondary`, `.craft-btn-compact`, `.craft-pro-colon` | `.page`, `.card`, `.form-grid`, `.table` | `web/src/components/NewSessionForm.tsx`, `web/src/components/ModelSelect.tsx` |
+| One session: recording & activity | `.craft-tab-strip`, `.craft-tab`, `.craft-btn-compact`, `.craft-btn-secondary` | `.session-about`, `.screen`, `.scrubber`, `.controls`, `.timeline`, `.turn`, `.step` | `web/src/pages/SessionPage.tsx`, `web/src/components/ScreenView.tsx`, `web/src/components/Controls.tsx`, `web/src/components/Timeline.tsx` |
 | Antigravity Chat dock | `.craft-btn`, `.craft-btn-primary`, `.craft-btn-danger`, `.craft-btn-compact`, `.craft-icon-btn`, `.craft-check-row`, `.craft-toggle.is-adaptive` | `.chat-panel`, `.chat-head`, `.chat-messages`, `.chat-composer`, `.msg` | `web/src/components/ChatPanel.tsx` |
 | Agents (flow editor, canvas & inspector) | `.craft-panel`, `.craft-tab-strip`, `.craft-tab`, `.craft-menu`, `.craft-menu-item`, `.craft-menu-sep`, `.craft-btn`, `.craft-btn-primary`, `.craft-btn-danger`, `.craft-btn-compact`, `.craft-icon-btn`, `.craft-pro-colon` | `.flow-page`, `.flow-toolbar`, `.flow-palette`, `.flow-canvas`, `.flow-node`, `.flow-inspector` | `web/src/pages/AgentsPage.tsx`, `web/src/flow/FlowCanvas.tsx`, `web/src/flow/FlowInspector.tsx` |
 | Schedules & Permissions | `.craft-panel`, `.craft-tab-strip`, `.craft-tab`, `.craft-btn`, `.craft-btn-primary`, `.craft-btn-secondary`, `.craft-btn-compact`, `.craft-icon-btn`, `.craft-pro-colon` | `.schedule-page-wrap`, `.schedule-suggested-card`, `.schedule-row-card`, `.schedule-side-pane`, `.perm-card` | `web/src/pages/SchedulesPage.tsx` |
@@ -77,7 +77,9 @@ Project-specific semantic values use the `--cu-*` prefix in `web/src/styles.css`
 The computer's screen is the canvas: centred, as large as the space allows, with a neutral surround. Lists and
 conversation are docks at its sides, facts about it (size, frame rate, steps, cost, model) sit in the status bar, and
 tools sit in one options-bar row. Accent blue marks only the current page, focus, and the one next action. Spacing goes
-in steps of 4px.
+in steps of 4px. The panels can be dragged wider, reset by double-click, and hidden with `[` and `]`.
+
+Other pages open with the same bar (`.page-head`). Each has at most one filled blue button.
 
 ## Copy and voice
 

@@ -179,7 +179,7 @@ async def checks(page: Page, base: str, out: Path, check) -> None:
 
     # Every page renders its heading.
     for path, title in (
-        ("/", "Sessions"),
+        ("/", "New task"),
         ("/schedules", "Schedules"),
         ("/metrics", "Metrics"),
         ("/evals", "Evals"),
@@ -188,13 +188,13 @@ async def checks(page: Page, base: str, out: Path, check) -> None:
         await goto(path)
         h1 = await page.js("document.querySelector('main h1, h1')?.textContent || ''")
         check(h1.strip() == title, f"{path} renders ({h1!r})")
-        await shot(f"page_{title.lower()}")
+        await shot(f"page_{title.lower().replace(' ', '_')}")
 
     # Schedules: add a starter schedule, open the side-pane editor, and prefill Chat from a sample prompt.
     await goto("/schedules")
     check(await page.js("document.querySelectorAll('.schedule-suggested-card').length") >= 4,
           "schedules: suggested starter cards render")
-    await page.js("[...document.querySelectorAll('.schedule-suggested-card .btn.primary')][1].click()")
+    await page.js("document.querySelectorAll('.schedule-suggested-card')[1].querySelector('.btn').click()")
     await asyncio.sleep(0.8)
     check(await page.js("document.querySelectorAll('.schedule-row-card').length") == 1,
           "schedules: adding a suggested routine creates an active schedule row")
@@ -309,23 +309,48 @@ async def checks(page: Page, base: str, out: Path, check) -> None:
             await asyncio.sleep(0.1)
     await goto(f"/chats/{chat}")
     await asyncio.sleep(1)
-    check(await page.js("document.querySelectorAll('.chats-talk .msg.user').length") == 2, "chats: both messages are in the conversation")
-    check(await page.js("document.querySelector('.chats-list .chat-recent-title').textContent") == "Tidy the desktop",
+    check(await page.js("document.querySelectorAll('.ws-side .msg.user').length") == 2, "chats: both messages are in the conversation")
+    check(await page.js("document.querySelector('.ws-list .chat-recent-title').textContent") == "Tidy the desktop",
           "chats: named after the first message")
-    check(await page.js("!document.querySelector('.chats-talk').textContent.includes('<remember>')"), "chats: memory tags are not shown")
+    check(await page.js("!document.querySelector('.ws-side').textContent.includes('<remember>')"), "chats: memory tags are not shown")
     await page.js("document.querySelector('#btn-memory').click()")
     await page.js("document.querySelector('.chats-work summary').click()")
     await asyncio.sleep(0.6)
     check(await page.js("document.querySelectorAll('.chats-note').length") == 1, "chats: the agent's note is in the memory once")
     check(await page.js("!!document.querySelector('.chats-work .chats-step')"), "chats: earlier steps load when opened")
-    check(await page.js("!!document.querySelector('.chats-screen .screen img')"), "chats: the last screen is shown")
+    check(await page.js("!!document.querySelector('.ws-main .screen img')"), "chats: the last screen is shown")
     await shot("chats")
+
+    # Sessions: the list, the recording of one session, and stepping through it.
+    await goto(f"/sessions/{sid}")
+    check(await page.js("document.querySelectorAll('.sessions .ws-rows .chat-recent-row').length") >= 2, "sessions: the list stays beside the open session")
+    check(await page.js("!!document.querySelector('.ws-side .step')") and await page.js("!!document.querySelector('.ws-canvas img')"),
+          "sessions: steps and screen of a finished session")
+    await page.js("document.querySelector('.ws-side .step').click()")
+    await asyncio.sleep(0.3)
+    check("step=1" in await page.js("location.search") and "Step 1 of" in await page.js("document.querySelector('.ws-main .ws-bar').textContent"),
+          "sessions: a step opens on the canvas and in the address")
+    await shot("session_step")
+    await page.js("document.querySelector('#btn-live').click()")
+    wide = "document.querySelector('.ws-canvas').clientWidth"
+    before = await page.js(wide)
+    x, y = await page.center(".ws-handle.side")
+    await page.drag(x, y, x + 60, y)
+    dragged = await page.js(wide)
+    check(dragged > before + 40, f"workspace: dragging the side panel's edge gives the screen room ({before} to {dragged}px)")
+    await page.js("document.body.dispatchEvent(new KeyboardEvent('keydown', {key: '[', bubbles: true}))")
+    await asyncio.sleep(0.2)
+    check(await page.js(wide) > dragged + 100, "workspace: [ hides the list")
+    await page.js("document.querySelector('.ws-dock-toggle.list').click()")
+    check("step" not in await page.js("location.search"), "sessions: back to the last screen")
+
 
     await size(*NARROW)
     for path, name in (
         ("/", "sessions"),
         ("/chats", "new chat"),
         (f"/chats/{chat}", "chat"),
+        (f"/sessions/{sid}", "session"),
         ("/schedules", "schedules"),
         (f"/agents/{demo['id']}", "agents"),
         ("/metrics", "metrics"),

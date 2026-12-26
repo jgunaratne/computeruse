@@ -200,14 +200,14 @@ export function buildTimeline(events: Event[]): Timeline {
         note(e, "info", "Resumed");
         break;
       case "user.instruction":
-        note(e, "user", "Operator instruction", String(d.text ?? ""));
+        note(e, "user", "Your message", String(d.text ?? ""));
         break;
       case "manual.action":
-        note(e, "user", `Operator: ${d.description}`, d.ok === false ? `failed: ${d.error}` : undefined, latestFrameSeq);
+        note(e, "user", `You: ${d.description}`, d.ok === false ? `failed: ${d.error}` : undefined, latestFrameSeq);
         break;
       case "operator.control":
-        if (d.state === "taken") note(e, "user", "Operator took control");
-        else note(e, "user", "Operator handed control back", d.summary ? String(d.summary) : "no input sent", latestFrameSeq);
+        if (d.state === "taken") note(e, "user", "You took control");
+        else note(e, "user", "You handed control back", d.summary ? String(d.summary) : "no input sent", latestFrameSeq);
         break;
       case "budget.changed": {
         const changes = (d.changes ?? {}) as Record<string, unknown>;
@@ -215,7 +215,7 @@ export function buildTimeline(events: Event[]): Timeline {
         const body = Object.keys(changes)
           .map((k) => `${k.replace(/_/g, " ")} ${String(before[k] ?? "–")} → ${String(changes[k])}`)
           .join(", ");
-        note(e, "user", "Budget changed", body);
+        note(e, "user", "Limits changed", body);
         if (d.budget) config = { ...(config ?? {}), ...(d.budget as Record<string, unknown>) };
         break;
       }

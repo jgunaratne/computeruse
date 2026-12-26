@@ -30,11 +30,6 @@ export const fmtRelative = (ts: number | null | undefined): string => {
   return new Date(ts * 1000).toLocaleDateString([], { month: "short", day: "numeric" });
 };
 
-export const fmtClock = (ts: number) => {
-  const d = new Date(ts * 1000);
-  return `${d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}.${String(d.getMilliseconds()).padStart(3, "0").slice(0, 1)}`;
-};
-
 export const statusLabel: Record<SessionStatus, string> = {
   created: "Created",
   starting: "Starting",

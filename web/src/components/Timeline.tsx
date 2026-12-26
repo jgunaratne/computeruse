@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { Step, Timeline, Turn } from "../lib/timeline";
-import { classNames, fmtClock, fmtMs, outcomeLabel, plural } from "../lib/format";
+import { classNames, fmtMs, fmtTime, outcomeLabel, plural } from "../lib/format";
+import { Markdown } from "../lib/markdown";
 import type { Outcome } from "../types";
 
 export interface TimelineProps {
@@ -42,25 +43,20 @@ export function TimelineView({ timeline, selected, onSelect, follow }: TimelineP
 }
 
 function TurnView({ turn, selected, onSelect }: { turn: Turn; selected: number | null; onSelect: (s: number | null) => void }) {
-  const usage = turn.usage;
+  const facts = [
+    turn.latency_ms != null && `The model took ${fmtMs(turn.latency_ms)}`,
+    turn.usage && `${turn.usage.input_tokens} tokens in, ${turn.usage.output_tokens} out`,
+  ].filter(Boolean);
   return (
     <section className="turn">
-      <div className="turn-head">
+      <div className="turn-head" title={facts.join(" · ")}>
         <span>Turn {turn.index + 1}</span>
-        <span className="dim">{fmtClock(turn.startedAt)}</span>
-        {turn.latency_ms != null && <span className="dim">· model {fmtMs(turn.latency_ms)}</span>}
-        {!!turn.retries && <span className="dim">· {turn.retries} retr{turn.retries === 1 ? "y" : "ies"}</span>}
-        {usage && (
-          <span className="dim" title="input / output tokens">
-            · {usage.input_tokens}↑ {usage.output_tokens}↓
-          </span>
-        )}
+        {!!turn.retries && <span className="text-warn">{plural(turn.retries, "retry", "retries")}</span>}
+        <span className="grow" />
+        <span className="dim">{fmtTime(turn.startedAt)}</span>
       </div>
       {turn.thoughts.map((t, i) => (
-        <details key={`th${i}`} className="msg-thinking">
-          <summary>Thinking</summary>
-          <pre>{t}</pre>
-        </details>
+        <Thought key={`th${i}`} text={t} />
       ))}
       {turn.texts.map((t, i) => (
         <p key={i} className="turn-text">
@@ -71,6 +67,17 @@ function TurnView({ turn, selected, onSelect }: { turn: Turn; selected: number |
         <StepRow key={s.step} step={s} selected={selected === s.step} onSelect={() => onSelect(selected === s.step ? null : s.step)} />
       ))}
     </section>
+  );
+}
+
+/** Gemini starts each thought with a bold headline; that becomes the line you can open. */
+export function Thought({ text, open }: { text: string; open?: boolean }) {
+  const m = /^\s*\*\*(.+?)\*\*\s*/.exec(text);
+  return (
+    <details className="msg-thinking" open={open}>
+      <summary>{m ? `Thinking: ${m[1]}` : "Thinking"}</summary>
+      <Markdown text={m ? text.slice(m[0].length) || m[1] : text} className="chats-thought" />
+    </details>
   );
 }
 
@@ -91,7 +98,6 @@ function StepRow({ step, selected, onSelect }: { step: Step; selected: boolean; 
       >
         <span className="n">{step.step + 1}</span>
         <span className="desc" title={step.description}>
-          <span className="kind">{step.kind}</span>
           {step.description}
         </span>
         <span className="right">
@@ -112,11 +118,11 @@ function StepRow({ step, selected, onSelect }: { step: Step; selected: boolean; 
         // No entrance animation: this opens on every ←/→ press while scrubbing.
         <div className="step-detail">
           <div className="kv">
-            <b>action</b>
+            <b>Action</b>
             <code>{JSON.stringify(step.action)}</code>
             {step.guardrail && (
               <>
-                <b>guardrail</b>
+                <b>Safety rule</b>
                 <span>
                   {step.guardrail.decision} · {step.guardrail.rule}: {step.guardrail.reason}
                 </span>
@@ -124,7 +130,7 @@ function StepRow({ step, selected, onSelect }: { step: Step; selected: boolean; 
             )}
             {step.approval && (
               <>
-                <b>approval</b>
+                <b>Your answer</b>
                 <span>
                   {step.approval.reason} → {step.approval.approved === null ? "pending" : step.approval.approved ? "approved" : "rejected"}
                 </span>
@@ -132,19 +138,19 @@ function StepRow({ step, selected, onSelect }: { step: Step; selected: boolean; 
             )}
             {ex?.error && (
               <>
-                <b>error</b>
+                <b>Error</b>
                 <span>{ex.error}</span>
               </>
             )}
             {ex?.output && (
               <>
-                <b>output</b>
+                <b>Output</b>
                 <code>{ex.output}</code>
               </>
             )}
             {ex && (
               <>
-                <b>result</b>
+                <b>Result</b>
                 <span>
                   {ex.ok ? "ok" : "failed"} in {fmtMs(ex.duration_ms)}
                   {ex.screen_changed != null && ` · screen ${ex.screen_changed ? "changed" : "unchanged"}`}

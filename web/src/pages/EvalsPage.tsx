@@ -156,7 +156,7 @@ function SuiteRow({ suite, config, live, onStarted }: { suite: Suite; config: Co
           />
           <input className="input sm-input" type="number" min={1} max={20} style={{ width: 64 }} value={repeats} onChange={(e) => setRepeats(Number(e.target.value))} title="repeats per task" aria-label="Repeats" />
           <input className="input sm-input" type="number" min={1} max={8} style={{ width: 64 }} value={concurrency} onChange={(e) => setConcurrency(Number(e.target.value))} title="concurrent sessions" aria-label="Concurrency" />
-          <button type="button" className="craft-btn craft-btn-primary btn primary sm" disabled={busy} onClick={start}>
+          <button type="button" className="craft-btn-compact btn sm" disabled={busy} onClick={start}>
             Run
           </button>
         </span>

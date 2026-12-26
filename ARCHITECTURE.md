@@ -1061,6 +1061,9 @@ streams.
   * `Controls` shows pause/step/resume/cancel, **Take control** /
     **Hand back** / **Hand back & resume**, the approval banner with the rule
     and reason, and the instruction box.
+* **Workspaces** (`Workspace`, `ScreenPane`): the frame Chats and Sessions share. `Workspace` owns the two panels (width and
+  visibility, kept per page in `localStorage`); `ScreenPane` owns everything about the computer itself: pause, take control, stop,
+  the live screen or a recorded step, and the status bar.
 * **Chats** (`ChatsPage`): list, conversation and screen over `/api/threads` and the session socket. Only the
   newest session streams; earlier ones load their events when opened.
 * **Assistant panel** (`ChatPanel`, toggled from the sidebar on every page, state in

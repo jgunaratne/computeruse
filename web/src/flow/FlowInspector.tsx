@@ -5,7 +5,7 @@
 
 import { useEffect, useMemo, useRef } from "react";
 import { Link } from "../hooks/useRoute";
-import { classNames, fmtClock, fmtDuration } from "../lib/format";
+import { classNames, fmtDuration, fmtTime } from "../lib/format";
 import type { Backend, DemoTask, Flow, FlowCatalog, FlowFieldSpec, FlowNode, FlowNodeTypeSpec, FlowRun, FlowSignal, ModelInfo } from "../types";
 import type { Selection } from "./graph";
 
@@ -229,7 +229,7 @@ function RunLog({ run, flow, specs, onSelect }: { run: FlowRun | null; flow: Flo
     <div className="flow-log" ref={ref}>
       {run.log.map((e) => (
         <div key={e.seq} className={classNames("flow-log-row", e.type, e.status === "error" && "bad", e.dropped && "dropped")}>
-          <span className="flow-log-time mono">{fmtClock(e.ts)}</span>
+          <span className="flow-log-time mono">{fmtTime(e.ts)}</span>
           {e.type === "message" ? (
             <div className="flow-log-body">
               <div>

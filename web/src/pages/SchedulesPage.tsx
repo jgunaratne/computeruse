@@ -436,9 +436,9 @@ export function SchedulesPage({ scheduleId }: { scheduleId?: string }) {
                   "Help me design a recurring schedule for computer-use checks or daily Antigravity briefings.",
                 )
               }
-              title="Ask Chat to create or tune a schedule"
+              title="Describe a schedule and let the assistant set it up"
             >
-              Ask in Chat ↗
+              Ask the assistant
             </button>
             <button type="button" className="craft-btn craft-btn-primary btn primary" onClick={() => openNewEditor()}>
               <span className="craft-icon craft-icon-sm" data-craft-icon="plus" aria-hidden="true" />
@@ -489,7 +489,7 @@ export function SchedulesPage({ scheduleId }: { scheduleId?: string }) {
                 aria-label="Schedule time"
               />
             )}
-            <button className="craft-btn craft-btn-primary btn primary" type="submit" disabled={!quickPrompt.trim() || creatingQuick}>
+            <button className="craft-btn craft-btn-secondary btn" type="submit" disabled={!quickPrompt.trim() || creatingQuick}>
               {creatingQuick ? <Spinner /> : "Schedule"}
             </button>
           </div>
@@ -535,7 +535,7 @@ export function SchedulesPage({ scheduleId }: { scheduleId?: string }) {
               Create a recurring Antigravity prompt, browser smoke test, or multi-agent verification flow using the bar above or a starter template below.
             </p>
             <div>
-              <button type="button" className="craft-btn craft-btn-primary btn primary sm" onClick={() => openNewEditor()}>
+              <button type="button" className="craft-btn-compact btn sm" onClick={() => openNewEditor()}>
                 <span className="craft-icon craft-icon-sm" data-craft-icon="plus" aria-hidden="true" />
                 Create first schedule
               </button>
@@ -600,7 +600,7 @@ export function SchedulesPage({ scheduleId }: { scheduleId?: string }) {
                     <span className="small dim">{s.trigger_summary}</span>
                   </div>
                   <div className="row" style={{ marginTop: "auto", paddingTop: 6 }}>
-                    <button type="button" className="craft-btn craft-btn-primary btn sm primary" onClick={() => void onAddSuggested(s)}>
+                    <button type="button" className="craft-btn-compact btn sm" onClick={() => void onAddSuggested(s)}>
                       <span className="craft-icon craft-icon-sm" data-craft-icon="plus" aria-hidden="true" />
                       Add schedule
                     </button>
@@ -633,9 +633,9 @@ export function SchedulesPage({ scheduleId }: { scheduleId?: string }) {
           <section className="schedule-section" aria-label="Tool permissions and sample prompts">
             <div className="schedule-section-head">
               <div>
-                <h2>Action Permissions & Prompts to Try</h2>
+                <h2>What the agent may do</h2>
                 <p className="small dim" style={{ margin: "2px 0 0" }}>
-                  Configure per-operation guardrails (Always allow, Ask every time, Never allow) or launch a sample prompt directly in Chat.
+                  Choose what it does by itself, what it asks about first, and what it never does. Or try a sample prompt with the assistant.
                 </p>
               </div>
               <button type="button" className="craft-btn-compact btn sm ghost" onClick={() => void onResetPermissions()}>
@@ -1261,7 +1261,7 @@ function PermissionCategoryCard({
 
           {category.sample_prompts.length > 0 && (
             <div className="perm-prompts">
-              <span className="small dim">Prompts to try in Chat:</span>
+              <span className="small dim">Try with the assistant:</span>
               <div className="perm-prompt-chips">
                 {category.sample_prompts.map((sp, i) => (
                   <button

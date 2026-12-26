@@ -146,6 +146,13 @@ list is on the left, the conversation in the middle, the live screen on the righ
   also an ordinary session, with its recording under **Sessions**.
 * From a shell or another agent: `computeruse ask --on terminal:pve1 "How full are the disks?"`.
 
+### Finding your way around
+
+Chats and Sessions share one layout: the list on the left, the computer's screen in the middle, details on the right.
+Drag a panel's edge to resize it (double-click to reset), and press `[` or `]` to hide the list or the details.
+In a session, `←` and `→` move through the steps and `Esc` returns to the live screen. Theme and text size are under the
+gear.
+
 ### Assistant panel (talk to an Antigravity model about a session)
 
 The **Assistant** button in the console's sidebar opens a panel on the right that talks

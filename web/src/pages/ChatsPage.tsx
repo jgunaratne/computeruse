@@ -1,14 +1,17 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api } from "../api";
+import { Approval } from "../components/Controls";
 import { ModelSelect, useModels } from "../components/ModelSelect";
-import { ScreenView } from "../components/ScreenView";
-import { Pill, Spinner, StatusPill, useAsync, useToast } from "../components/ui";
+import { ScreenPane } from "../components/ScreenPane";
+import { Thought } from "../components/Timeline";
+import { Spinner, useAsync, useToast } from "../components/ui";
+import { Workspace } from "../components/Workspace";
 import { Link, navigate } from "../hooks/useRoute";
-import { useSessionStream, type SessionStream } from "../hooks/useSessionStream";
-import { classNames, fmtCost, fmtDuration, fmtRelative, outcomeLabel, plural } from "../lib/format";
+import { useSessionStream } from "../hooks/useSessionStream";
+import { classNames, fmtDuration, fmtRelative, outcomeLabel, plural } from "../lib/format";
 import { Markdown } from "../lib/markdown";
 import { buildTimeline, type Step, type Timeline } from "../lib/timeline";
-import type { Backend, Config, Event, InputAction, Session, Thread, ThreadDetail } from "../types";
+import type { Backend, Config, Event, Session, Thread, ThreadDetail } from "../types";
 
 const LAST_COMPUTER = "cu:chats:computer";
 const LAST_MODEL = "cu:chats:model";
@@ -50,16 +53,16 @@ export function ChatsPage({ id }: { id?: string }) {
   };
 
   return (
-    <div className={classNames("chats", id && "is-open")}>
-      <aside className="chats-list" aria-label="Your chats">
-        <header className="chats-bar">
-          <span className="chats-heading">Chats</span>
+    <Workspace name="chats" open={!!id} defaults={{ list: 200, side: 340 }}>
+      <aside className="ws-list" aria-label="Your chats">
+        <header className="ws-bar">
+          <span className="ws-heading">Chats</span>
           <button type="button" className="craft-btn-compact btn sm" onClick={() => navigate("/chats")} id="btn-new-chat">
             <span className="craft-icon craft-icon-sm" data-craft-icon="plus" aria-hidden="true" />
             New chat
           </button>
         </header>
-        <div className="chats-rows">
+        <div className="ws-rows">
           {(threads.data ?? []).map((t) => (
             <div key={t.id} className={classNames("chat-recent-row", t.id === id && "current")}>
               <Link to={`/chats/${t.id}`} className="chat-recent-open" aria-current={t.id === id ? "page" : undefined}>
@@ -81,13 +84,13 @@ export function ChatsPage({ id }: { id?: string }) {
         </div>
       </aside>
       {!setup.data ? (
-        <div className="chats-start">{setup.error ? <div className="notice bad">Can't reach the server: {setup.error}</div> : <Spinner />}</div>
+        <div className="ws-start">{setup.error ? <div className="notice bad">Can't reach the server: {setup.error}</div> : <Spinner />}</div>
       ) : id ? (
         <ChatView key={id} id={id} {...setup.data} onChanged={() => void threads.reload()} />
       ) : (
         <NewChat {...setup.data} onCreated={() => void threads.reload()} />
       )}
-    </div>
+    </Workspace>
   );
 }
 
@@ -203,8 +206,8 @@ function NewChat({ config, backends, onCreated }: { config: Config; backends: Ba
     }
   };
   return (
-    <div className="chats-start">
-      <div className="chats-start-box">
+    <div className="ws-start">
+      <div className="ws-start-box">
         <h1>What should the agent do?</h1>
         <p className="muted">Pick a computer and describe the task. You can watch the screen, send more messages while it works, and take over at any time.</p>
         {!config.models_available && <NoModel />}
@@ -277,14 +280,14 @@ function ChatView({ id, config, backends, onChanged }: { id: string; config: Con
   };
 
   if (!thread)
-    return <div className="chats-start">{detail.error ? <div className="notice bad">Can't open this chat: {detail.error}</div> : <Spinner />}</div>;
+    return <div className="ws-start">{detail.error ? <div className="notice bad">Can't open this chat: {detail.error}</div> : <Spinner />}</div>;
   const computer = backends.find((b) => b.id === thread.backend)?.label ?? thread.backend;
 
   return (
     <>
-      <section className="chats-talk" aria-label={thread.title}>
-        <header className="chats-bar">
-          <Link to="/chats" className="craft-btn-compact btn ghost sm chats-back">
+      <section className="ws-side" aria-label={thread.title}>
+        <header className="ws-bar">
+          <Link to="/chats" className="craft-btn-compact btn ghost sm ws-back">
             ← Chats
           </Link>
           <Title value={thread.title} onChange={(title) => void patch({ title })} />
@@ -333,7 +336,7 @@ function ChatView({ id, config, backends, onChanged }: { id: string; config: Con
           />
         </Composer>
       </section>
-      <ChatScreen session={session} stream={stream} timeline={timeline} computer={computer} model={thread.model} />
+      <ScreenPane session={session} stream={stream} timeline={timeline} computer={computer} model={thread.model} />
     </>
   );
 }
@@ -390,33 +393,6 @@ function Memory({ thread, onChange }: { thread: ThreadDetail; onChange: (t: Thre
   );
 }
 
-function Approval({ sessionId, approval }: { sessionId: string; approval: NonNullable<Timeline["pendingApproval"]> }) {
-  const toast = useToast();
-  const [busy, setBusy] = useState(false);
-  const answer = (command: "approve" | "reject") => {
-    setBusy(true);
-    api
-      .control(sessionId, command, { approval_id: approval.approval_id })
-      .catch((e) => toast(message(e), "bad"))
-      .finally(() => setBusy(false));
-  };
-  return (
-    <div className="approval" role="alert">
-      <div className="title">The agent needs your OK</div>
-      <div className="chats-ask">{approval.reason}</div>
-      <div className="small muted">Next step: {approval.description}</div>
-      <div className="row">
-        <button type="button" className="craft-btn craft-btn-primary btn primary" disabled={busy} onClick={() => answer("approve")}>
-          Allow once
-        </button>
-        <button type="button" className="craft-btn craft-btn-secondary btn" disabled={busy} onClick={() => answer("reject")}>
-          Don't allow
-        </button>
-      </div>
-    </div>
-  );
-}
-
 /** An earlier message: its steps are fetched only when someone opens them. */
 function PastExchange({ session }: { session: Session }) {
   const [events, setEvents] = useState<Event[] | null>(null);
@@ -434,7 +410,7 @@ function PastExchange({ session }: { session: Session }) {
 
 function Exchange({ session, timeline, loading, onOpen }: { session: Session; timeline: Timeline | null; loading?: boolean; onOpen?: () => void }) {
   const finalText = session.metadata.final_text;
-  const added = timeline?.items.filter((i) => i.kind === "note" && i.title === "Operator instruction") ?? [];
+  const added = timeline?.items.filter((i) => i.kind === "note" && i.title === "Your message") ?? [];
   return (
     <>
       <div className="msg user">
@@ -488,7 +464,7 @@ function Activity({ timeline, live, skip }: { timeline: Timeline; live?: boolean
     <div className="chats-activity">
       {timeline.items.map((item) => {
         if (item.kind === "note") {
-          if (item.title === "Operator instruction") return live ? <UserBubble key={`n${item.seq}`} text={item.body ?? ""} /> : null;
+          if (item.title === "Your message") return live ? <UserBubble key={`n${item.seq}`} text={item.body ?? ""} /> : null;
           return (
             <div key={`n${item.seq}`} className={classNames("note", item.tone)}>
               <div className="t">{item.title}</div>
@@ -523,17 +499,6 @@ function Activity({ timeline, live, skip }: { timeline: Timeline; live?: boolean
   );
 }
 
-/** Gemini starts each thought with a bold headline; that becomes the line you can open. */
-function Thought({ text, open }: { text: string; open?: boolean }) {
-  const m = /^\s*\*\*(.+?)\*\*\s*/.exec(text);
-  return (
-    <details className="msg-thinking" open={open}>
-      <summary>{m ? `Thinking: ${m[1]}` : "Thinking"}</summary>
-      <Markdown text={m ? text.slice(m[0].length) || m[1] : text} className="chats-thought" />
-    </details>
-  );
-}
-
 function StepLine({ step }: { step: Step }) {
   const ex = step.executed;
   const denied = ex?.blocked || ex?.rejected;
@@ -545,117 +510,5 @@ function StepLine({ step }: { step: Step }) {
         {denied ? <span className="dim"> · not allowed</span> : ex && !ex.ok && <span className="bad"> · {ex.error ?? "failed"}</span>}
       </span>
     </div>
-  );
-}
-
-/** Frames received in the last second, while the picture is moving. */
-function useFrameRate(previewAt: number): number {
-  const times = useRef<number[]>([]);
-  const [fps, setFps] = useState(0);
-  useEffect(() => {
-    if (previewAt) times.current.push(performance.now());
-  }, [previewAt]);
-  useEffect(() => {
-    const id = window.setInterval(() => {
-      const since = performance.now() - 1000;
-      times.current = times.current.filter((t) => t > since);
-      setFps(times.current.length);
-    }, 500);
-    return () => window.clearInterval(id);
-  }, []);
-  return fps;
-}
-
-function ChatScreen({ session, stream, timeline, computer, model }: { session: Session | null; stream: SessionStream; timeline: Timeline; computer: string; model: string }) {
-  const toast = useToast();
-  const [busy, setBusy] = useState(false);
-  const fps = useFrameRate(stream.previewAt);
-  const active = !!session && !session.terminal;
-  const status = session?.status;
-  const paused = status === "paused" || status === "awaiting_approval";
-  const held = active && !!session.metadata.operator_control?.active;
-  const control = held && paused;
-  const run = useCallback(
-    (command: "pause" | "resume" | "cancel" | "take_control" | "release_control", resume?: boolean) => {
-      if (!session) return;
-      setBusy(true);
-      api
-        .control(session.id, command, resume == null ? {} : { resume })
-        .catch((e) => toast(message(e), "bad"))
-        .finally(() => setBusy(false));
-    },
-    [session?.id, toast], // eslint-disable-line react-hooks/exhaustive-deps
-  );
-  const onInput = useCallback(
-    (action: InputAction, inputId?: number) => {
-      if (!stream.sendInput(action, inputId)) toast("Not connected to the computer", "bad");
-    },
-    [stream.sendInput, toast], // eslint-disable-line react-hooks/exhaustive-deps
-  );
-  const failedAt = useRef(0);
-  useEffect(() => {
-    const err = stream.inputError;
-    if (!err || err.at - failedAt.current < 2000) return;
-    failedAt.current = err.at;
-    toast(err.error ?? "That input didn't go through", "bad");
-  }, [stream.inputError, toast]);
-
-  const src = (active && stream.preview) || timeline.frames[timeline.frames.length - 1]?.url || null;
-  const display = session?.display_width && session.display_height ? { width: session.display_width, height: session.display_height } : timeline.display;
-  const button = (label: string, tone: "primary" | "secondary" | "danger", onClick: () => void, id: string, disabled = false) => (
-    <button type="button" className={classNames("craft-btn-compact btn sm", tone === "primary" && "chats-go", tone === "danger" && "chats-stop")} onClick={onClick} disabled={busy || disabled} id={id}>
-      {label}
-    </button>
-  );
-  return (
-    <section className="chats-screen" aria-label={`Screen of ${computer}`}>
-      <div className="chats-bar">
-        <b className="chats-computer">{computer}</b>
-        {active && !stream.connected ? (
-          <Pill tone="warn">Reconnecting…</Pill>
-        ) : active && !paused ? (
-          <span className="chats-live">Live</span>
-        ) : (
-          status && status !== "completed" && !control && <StatusPill status={status} />
-        )}
-        <span className="grow" />
-        {active && held && button("Hand back to the agent", "primary", () => run("release_control", true), "btn-hand-back", status === "awaiting_approval")}
-        {active && !held && paused && status !== "awaiting_approval" && button("Resume", "primary", () => run("resume"), "btn-resume")}
-        {active && !held && button("Take control", "secondary", () => run("take_control"), "btn-take-control", status === "starting" || status === "created")}
-        {active && !held && status === "running" && button("Pause", "secondary", () => run("pause"), "btn-pause")}
-        {active && button("Stop", "danger", () => run("cancel"), "btn-stop")}
-      </div>
-      {control && session.backend.startsWith("android:") && (
-        <div className="chats-phone-keys">
-          {["Back", "Home", "Recents"].map((key) => (
-            <button key={key} type="button" className="craft-btn-compact btn sm" onClick={() => onInput({ action: "key", text: key })}>
-              {key}
-            </button>
-          ))}
-        </div>
-      )}
-      <div className="chats-canvas">
-        <ScreenView
-          display={display}
-          src={src}
-          live={active}
-          step={null}
-          showOverlay={false}
-          control={control}
-          controlPending={held && !paused}
-          onInput={onInput}
-          onReleaseControl={() => run("release_control", true)}
-          placeholder={active ? "Connecting to the computer…" : "The computer's screen appears here when the agent starts."}
-        />
-      </div>
-      <footer className="craft-status-bar chats-status">
-        <span>{display ? `${display.width} × ${display.height}` : "No screen yet"}</span>
-        <span title="Frames are sent only when the picture changes">{active && !paused ? `${fps} fps` : ""}</span>
-        <span className="grow" />
-        {session && <span>{plural(session.steps, "step")}</span>}
-        {session?.cost_usd != null && <span title="Cost of this task">{fmtCost(session.cost_usd)}</span>}
-        <span>{model}</span>
-      </footer>
-    </section>
   );
 }
