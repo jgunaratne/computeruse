@@ -2,10 +2,10 @@
 
 Resolution (first match wins):
 
-* explicit prefix `anthropic:` / `vertex:` / `gemini:` / `antigravity:`  → that provider
+* explicit prefix `anthropic:` / `agent-platform:` / `gemini:` / `antigravity:`  → that provider
 * `claude-*`  → `anthropic` when an Anthropic key is set (and the preference
-                 is not `vertex`), otherwise `vertex` (ADC + GCP project)
-* `gemini-*`  → `gemini` via `GEMINI_API_KEY`, else via Vertex (ADC + project)
+                 is not `agent-platform`), otherwise `agent-platform` (ADC + GCP project)
+* `gemini-*`  → `gemini` via `GEMINI_API_KEY`, else via Agent Platform (ADC + project)
 * `MODEL_PLACEHOLDER_*` (an Antigravity model enum) → `antigravity`
 
 Antigravity ids are always shown and passed with the `antigravity:` prefix: bare, a
@@ -36,6 +36,7 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
+from computeruse.agent.agent_platform import default_tool_mode, detect_adc
 from computeruse.agent.antigravity import (
     AntigravityDetection,
     AntigravityEndpoint,
@@ -46,20 +47,19 @@ from computeruse.agent.antigravity import (
 from computeruse.agent.discovery import DiscoveryResult, ModelDiscovery
 from computeruse.agent.gemini import GEMINI_ALIASES
 from computeruse.agent.model import AnthropicModelClient, ModelClient
-from computeruse.agent.vertex import default_tool_mode, detect_adc
-from computeruse.config import Settings
+from computeruse.config import RENAMED_PROVIDERS, Settings
 
 log = logging.getLogger("computeruse.providers")
 
-PROVIDERS = ("anthropic", "vertex", "gemini", "antigravity")
-_PREFIX_RE = re.compile(r"^(anthropic|vertex|gemini|antigravity):(.+)$")
+PROVIDERS = ("anthropic", "agent-platform", "gemini", "antigravity")
+_PREFIX_RE = re.compile(r"^([a-z-]+):(.+)$")
 _ANTIGRAVITY_ENUM_RE = re.compile(r"^MODEL_[A-Z0-9_]+$")  # Antigravity's wire-level model names (MODEL_PLACEHOLDER_M<n>)
 
 # Suggested ids per provider: what the picker shows before discovery has run, and what discovery always
-# probes even when a listing omits them (claude-sonnet-4-5 works on Vertex but is no longer catalogued).
+# probes even when a listing omits them (claude-sonnet-4-5 works on Agent Platform but is no longer catalogued).
 # Antigravity has no fixed list: its models come from the Language Server at detection time.
 SUGGESTED: dict[str, list[tuple[str, str]]] = {
-    "vertex": [("claude-opus-5-5", "Claude Opus 5.5"), ("claude-sonnet-5", "Claude Sonnet 5"),
+    "agent-platform": [("claude-opus-5-5", "Claude Opus 5.5"), ("claude-sonnet-5", "Claude Sonnet 5"),
                ("claude-sonnet-4-5", "Claude Sonnet 4.5")],
     "anthropic": [("claude-sonnet-4-5", "Claude Sonnet 4.5"), ("claude-opus-4-1", "Claude Opus 4.1"),
                   ("claude-haiku-4-5", "Claude Haiku 4.5")],
@@ -84,8 +84,8 @@ class ModelInfo:
     reason: str = ""
     tool: str = ""  # builtin | toolset | schema | json — how the computer tool reaches the model
     verified: bool = False  # availability confirmed by a live request (discovery), not just inferred
-    source: str = "suggested"  # suggested | configured | vertex-catalog | gemini-api | anthropic-api | antigravity
-    project: str | None = None  # vertex routes: the GCP project that serves the model
+    source: str = "suggested"  # suggested | configured | agent-platform-catalog | gemini-api | anthropic-api | antigravity
+    project: str | None = None  # Agent Platform routes: the GCP project that serves the model
     version: str = ""
     stage: str = ""
 
@@ -113,7 +113,7 @@ class ModelCatalog:
         self._discovery_factory: DiscoveryFactory = discovery_factory or ModelDiscovery
         self._status: dict[str, ProviderStatus] | None = None
         self.project: str | None = None  # primary GCP project (first configured / ADC default)
-        self.projects: list[str] = []  # every project Vertex requests may be routed to
+        self.projects: list[str] = []  # every project Agent Platform requests may be routed to
         self.antigravity_endpoint: AntigravityEndpoint | None = None  # reachable Antigravity Language Server, if any
         self.antigravity_models: list[AntigravityModel] = []  # its model list at detection time (shown until discovery runs)
         self.discovery: DiscoveryResult | None = None
@@ -146,13 +146,13 @@ class ModelCatalog:
         status = {
             "anthropic": ProviderStatus(bool(anthropic_key), "API key set" if anthropic_key
                                         else "ANTHROPIC_API_KEY is not set"),
-            "vertex": ProviderStatus(adc_ok, adc_reason, {"project": self.project, "projects": self.projects,
+            "agent-platform": ProviderStatus(adc_ok, adc_reason, {"project": self.project, "projects": self.projects,
                                                           "location": s.gcp_location}),
             "gemini": ProviderStatus(
                 bool(gemini_key) or adc_ok,
-                "API key set" if gemini_key else (f"via Vertex ({adc_reason})" if adc_ok
+                "API key set" if gemini_key else (f"via Agent Platform ({adc_reason})" if adc_ok
                                                   else f"GEMINI_API_KEY is not set and {adc_reason}"),
-                {"route": "api_key" if gemini_key else "vertex"}),
+                {"route": "api_key" if gemini_key else "agent-platform"}),
             "antigravity": ProviderStatus(self.antigravity_endpoint is not None, antigravity_reason,
                                      self.antigravity_endpoint.public() if self.antigravity_endpoint else {}),
         }
@@ -261,16 +261,15 @@ class ModelCatalog:
 
     def resolve(self, model_id: str) -> tuple[str, str]:
         """→ (provider, bare model id). provider may be 'unknown'."""
-        m = _PREFIX_RE.match(model_id)
-        if m:
-            return m.group(1), GEMINI_ALIASES.get(m.group(2), m.group(2))
+        if (m := _PREFIX_RE.match(model_id)) and (provider := RENAMED_PROVIDERS.get(m[1], m[1])) in PROVIDERS:
+            return provider, GEMINI_ALIASES.get(m[2], m[2])
         pref = self.settings.model_provider
         if model_id.startswith("claude"):
-            if pref == "vertex":
-                return "vertex", model_id
+            if pref == "agent-platform":
+                return "agent-platform", model_id
             if pref == "anthropic" or self.status["anthropic"].available:
                 return "anthropic", model_id
-            return "vertex", model_id
+            return "agent-platform", model_id
         if model_id.startswith("gemini"):
             return "gemini", GEMINI_ALIASES.get(model_id, model_id)
         if _ANTIGRAVITY_ENUM_RE.match(model_id):
@@ -320,8 +319,8 @@ class ModelCatalog:
     def tool_for(self, provider: str, bare: str) -> str:
         if provider == "anthropic":
             return "builtin"
-        if provider == "vertex":
-            mode = self.settings.vertex_tool_mode
+        if provider == "agent-platform":
+            mode = self.settings.agent_platform_tool_mode
             return (default_tool_mode(bare) if mode == "auto" else mode).replace("custom", "schema")
         if provider == "antigravity":
             return "json"  # no function calling through the Language Server: actions come back as JSON replies
@@ -412,15 +411,15 @@ class ModelCatalog:
         if provider == "anthropic":
             return AnthropicModelClient(bare, api_key=s.resolved_api_key(), beta_flag=s.beta_flag,
                                         max_retries=s.model_max_retries)
-        if provider == "vertex":
-            from computeruse.agent.vertex import VertexAnthropicModelClient
+        if provider == "agent-platform":
+            from computeruse.agent.agent_platform import AgentPlatformModelClient
 
             assert self.projects
             projects = list(self.projects)
             if rec is not None and rec.project in projects:  # the project discovery saw serving this model goes first
                 projects = [rec.project, *[p for p in projects if p != rec.project]]
-            return VertexAnthropicModelClient(
-                bare, projects=projects, location=s.gcp_location, tool_mode=s.vertex_tool_mode,
+            return AgentPlatformModelClient(
+                bare, projects=projects, location=s.gcp_location, tool_mode=s.agent_platform_tool_mode,
                 beta_flag=s.beta_flag, max_retries=s.model_max_retries, thinking_effort=s.thinking_effort,
             )
         if provider == "antigravity":

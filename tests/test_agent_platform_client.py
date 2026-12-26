@@ -1,4 +1,4 @@
-"""VertexAnthropicModelClient: wire shape per tool mode, 400 adaptation, location rotation, retries, parsing.
+"""AgentPlatformModelClient: wire shape per tool mode, 400 adaptation, location rotation, retries, parsing.
 
 Every test runs against `httpx.MockTransport`; no network, no credentials.
 """
@@ -9,18 +9,18 @@ import httpx
 import pytest
 from conftest import HttpRecorder, fake_token, no_backoff
 
-from computeruse.agent.model import ModelError
-from computeruse.agent.prompts import computer_tool
-from computeruse.agent.vertex import (
+from computeruse.agent.agent_platform import (
     DEFAULT_LOCATIONS,
     TOOLSET_TYPE,
-    VertexAnthropicModelClient,
+    AgentPlatformModelClient,
+    api_host,
     default_tool_mode,
     detect_adc,
     from_toolset_block,
     to_toolset_messages,
-    vertex_host,
 )
+from computeruse.agent.model import ModelError
+from computeruse.agent.prompts import computer_tool
 
 TOOLS = [computer_tool("computer_20250124", (1024, 768))]
 # A canonical transcript with provider-private bookkeeping (`thought_signature`) and a thinking block.
@@ -50,7 +50,7 @@ def err(status, message):
 
 def make_client(responses, **kw):
     rec = HttpRecorder(responses)
-    client = VertexAnthropicModelClient(kw.pop("model", "claude-sonnet-4-5"), project="proj",
+    client = AgentPlatformModelClient(kw.pop("model", "claude-sonnet-4-5"), project="proj",
                                         token_source=fake_token, transport=httpx.MockTransport(rec), **kw)
     client._backoff = no_backoff  # type: ignore[method-assign]
     return rec, client
@@ -72,9 +72,9 @@ def test_tool_mode_defaults_follow_the_model_family():
     assert default_tool_mode("mystery-model") == "builtin"
 
 
-def test_vertex_host_global_vs_regional():
-    assert vertex_host("global") == "aiplatform.googleapis.com"
-    assert vertex_host("us-east5") == "us-east5-aiplatform.googleapis.com"
+def test_api_host_global_vs_regional():
+    assert api_host("global") == "aiplatform.googleapis.com"
+    assert api_host("us-east5") == "us-east5-aiplatform.googleapis.com"
 
 
 def test_toolset_translation_round_trip():
@@ -96,7 +96,7 @@ def test_toolset_translation_round_trip():
 
 def test_rejects_unknown_tool_mode():
     with pytest.raises(ValueError, match="tool_mode"):
-        VertexAnthropicModelClient("claude-sonnet-4-5", project="p", tool_mode="magic", token_source=fake_token)
+        AgentPlatformModelClient("claude-sonnet-4-5", project="p", tool_mode="magic", token_source=fake_token)
 
 
 # -- request shaping -------------------------------------------------------------
@@ -236,7 +236,7 @@ async def test_404_everywhere_is_a_clear_error():
 
 async def test_multiple_projects_rotate_location_major_and_remember_dead_targets():
     rec = HttpRecorder([err(404, "Publisher Model not found"), ok(), ok()])
-    client = VertexAnthropicModelClient("claude-sonnet-5", projects=["a", "b"], token_source=fake_token,
+    client = AgentPlatformModelClient("claude-sonnet-5", projects=["a", "b"], token_source=fake_token,
                                         transport=httpx.MockTransport(rec))
     client._backoff = no_backoff  # type: ignore[method-assign]
     assert client.project == "a" and client.projects == ["a", "b"]
@@ -252,7 +252,7 @@ async def test_multiple_projects_rotate_location_major_and_remember_dead_targets
 
 async def test_403_is_project_scoped_and_falls_through_to_the_next_project():
     rec = HttpRecorder([err(403, "requires data sharing to be enabled for publisher anthropic"), ok()])
-    client = VertexAnthropicModelClient("claude-fable-5", projects=["a", "b"], token_source=fake_token,
+    client = AgentPlatformModelClient("claude-fable-5", projects=["a", "b"], token_source=fake_token,
                                         transport=httpx.MockTransport(rec))
     await call(client)
     assert "/projects/a/" in str(rec.requests[0].url) and "/projects/b/" in str(rec.requests[1].url)
@@ -263,7 +263,7 @@ async def test_403_is_project_scoped_and_falls_through_to_the_next_project():
         await call(single)
 
     rec = HttpRecorder([err(404, "nf")] * len(DEFAULT_LOCATIONS) * 2)
-    both = VertexAnthropicModelClient("claude-x", projects=["a", "b"], token_source=fake_token,
+    both = AgentPlatformModelClient("claude-x", projects=["a", "b"], token_source=fake_token,
                                       transport=httpx.MockTransport(rec))
     with pytest.raises(ModelError, match=r"any of \['a', 'b'\]"):
         await call(both)
@@ -271,8 +271,8 @@ async def test_403_is_project_scoped_and_falls_through_to_the_next_project():
 
 def test_client_requires_a_project():
     with pytest.raises(ValueError, match="at least one GCP project"):
-        VertexAnthropicModelClient("claude-sonnet-4-5", token_source=fake_token)
-    client = VertexAnthropicModelClient("claude-sonnet-4-5", project="p", projects=["p", "q"], token_source=fake_token)
+        AgentPlatformModelClient("claude-sonnet-4-5", token_source=fake_token)
+    client = AgentPlatformModelClient("claude-sonnet-4-5", project="p", projects=["p", "q"], token_source=fake_token)
     assert client.projects == ["p", "q"]  # `project` is folded into the list, de-duplicated
 
 

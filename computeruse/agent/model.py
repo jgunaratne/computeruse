@@ -8,9 +8,9 @@ that shape inside `create()`, so the loop, the event store, replay and the UI
 never see provider differences.
 
 * `AnthropicModelClient` — Claude via the public Messages API (needs an API key).
-* `VertexAnthropicModelClient` (vertex.py) — Claude on Vertex AI with ADC; the
+* `AgentPlatformModelClient` (agent_platform.py) — Claude on Google Cloud with ADC; the
   route for environments without an Anthropic key.
-* `GeminiModelClient` (gemini.py) — Gemini via the Developer API key or Vertex.
+* `GeminiModelClient` (gemini.py) — Gemini via the Developer API key or Agent Platform.
 * `ScriptedModelClient` — plays a fixed plan (no credentials; evals/tests/demos).
 * `ReplayModelClient` — re-emits the model turns recorded in a previous session.
 """

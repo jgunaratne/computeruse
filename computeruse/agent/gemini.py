@@ -15,7 +15,7 @@ echoed on the next request; it is kept on the canonical block as
 `thought_signature` (stripped by every Anthropic-shaped provider).
 
 Two routes share the client — the Gemini Developer API (`GEMINI_API_KEY`) and
-Vertex AI (`publishers/google/models/*` with ADC) — because the request and
+Agent Platform (`publishers/google/models/*` with ADC) — because the request and
 response bodies are identical.
 """
 
@@ -31,15 +31,15 @@ from typing import Any
 
 import httpx
 
-from computeruse.agent.model import ModelError, ModelTurn
-from computeruse.agent.prompts import computer_tool_schema
-from computeruse.agent.vertex import (
+from computeruse.agent.agent_platform import (
     AdcTokenSource,
     TokenSource,
+    api_host,
     display_from_tools,
     error_message,
-    vertex_host,
 )
+from computeruse.agent.model import ModelError, ModelTurn
+from computeruse.agent.prompts import computer_tool_schema
 from computeruse.telemetry.events import Usage
 
 log = logging.getLogger("computeruse.gemini")
@@ -152,7 +152,7 @@ def from_gemini_parts(parts: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 class GeminiModelClient:
-    """Gemini via the Developer API (API key) or Vertex AI (ADC), same wire format."""
+    """Gemini via the Developer API (API key) or Agent Platform (ADC), same wire format."""
 
     provider = "gemini"
 
@@ -161,13 +161,13 @@ class GeminiModelClient:
                  thinking_level: str | None = None, token_source: TokenSource | None = None,
                  transport: httpx.AsyncBaseTransport | None = None) -> None:
         if not api_key and not project:
-            raise ValueError("GeminiModelClient needs an API key (GEMINI_API_KEY) or a GCP project for Vertex")
+            raise ValueError("GeminiModelClient needs an API key (GEMINI_API_KEY) or a GCP project for Agent Platform")
         self.name = model
         self.model = model
         self.api_key = api_key
         self.project = project
         self.location = location or "global"
-        self.route = "api_key" if api_key else "vertex"
+        self.route = "api_key" if api_key else "agent-platform"
         self.max_retries = max_retries
         # Thinking counts against maxOutputTokens, and Gemini 4 thinks at length by default: on a step that is one
         # click, that costs seconds and can use up the whole reply.
@@ -178,7 +178,7 @@ class GeminiModelClient:
 
     def describe(self) -> dict[str, Any]:
         return {"provider": self.provider, "model": self.model, "route": self.route,
-                "project": self.project, "location": self.location if self.route == "vertex" else None}
+                "project": self.project, "location": self.location if self.route == "agent-platform" else None}
 
     async def aclose(self) -> None:
         await self._http.aclose()
@@ -186,7 +186,7 @@ class GeminiModelClient:
     def _url(self) -> str:
         if self.route == "api_key":
             return f"{DEVELOPER_API}/models/{self.model}:generateContent"
-        return (f"https://{vertex_host(self.location)}/v1/projects/{self.project}/locations/{self.location}"
+        return (f"https://{api_host(self.location)}/v1/projects/{self.project}/locations/{self.location}"
                 f"/publishers/google/models/{self.model}:generateContent")
 
     async def _headers(self) -> dict[str, str]:

@@ -42,7 +42,7 @@ def test_meta_endpoints(client):
     cfg = client.get("/api/config").json()
     assert cfg["models_available"] is False and cfg["defaults"]["max_steps"] > 0
     assert cfg["models"] and all(m["available"] is False for m in cfg["models"])
-    assert set(cfg["model_access"]["providers"]) == {"anthropic", "vertex", "gemini", "antigravity"}
+    assert set(cfg["model_access"]["providers"]) == {"anthropic", "agent-platform", "gemini", "antigravity"}
     assert cfg["models_discovery"]["mode"] == "probe" and cfg["models_discovery"]["status"] == "idle"
     models = client.get("/api/models").json()
     assert models["default"] is None and models["discovery"]["status"] == "idle"

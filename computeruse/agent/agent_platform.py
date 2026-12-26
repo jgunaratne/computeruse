@@ -1,7 +1,7 @@
-"""Claude on Vertex AI — the Claude route for environments without an Anthropic key.
+"""Claude on Google Cloud — the Claude route for environments without an Anthropic key.
 
 Where the public Anthropic API is unreachable (or no Anthropic key exists),
-Vertex AI's Anthropic publisher endpoint serves the same models with
+Agent Platform's Anthropic publisher endpoint serves the same models with
 Application Default Credentials:
 
     POST https://{host}/v1/projects/{project}/locations/{loc}
@@ -20,7 +20,7 @@ Probed behaviour (2026-10):
   `toolset_name="computer"`, and requires every tool_result to echo it.
 * Any model accepts a plain JSON-schema `computer` tool.
 
-`VertexAnthropicModelClient` picks a *tool mode* from the model id, falls back
+`AgentPlatformModelClient` picks a *tool mode* from the model id, falls back
 along builtin → toolset → custom when the API 400s on the tool definition, and
 maps all three to and from the canonical transcript so nothing else in the
 system knows which wire format was used.
@@ -44,7 +44,7 @@ from computeruse.agent.model import ModelError, ModelTurn, sanitize_for_anthropi
 from computeruse.agent.prompts import computer_tool_schema
 from computeruse.telemetry.events import Usage
 
-log = logging.getLogger("computeruse.vertex")
+log = logging.getLogger("computeruse.agent_platform")
 
 ANTHROPIC_VERSION = "vertex-2023-10-16"
 CLOUD_SCOPE = "https://www.googleapis.com/auth/cloud-platform"
@@ -62,7 +62,7 @@ _FAMILY_RE = re.compile(r"claude-[a-z]+-(\d+)")  # any family: the major version
 TokenSource = Callable[[], Awaitable[str]]
 
 
-def vertex_host(location: str) -> str:
+def api_host(location: str) -> str:
     return "aiplatform.googleapis.com" if location == "global" else f"{location}-aiplatform.googleapis.com"
 
 
@@ -199,8 +199,8 @@ def error_message(resp: httpx.Response) -> str:
 # -- client ------------------------------------------------------------------------
 
 
-class VertexAnthropicModelClient:
-    """Claude via `publishers/anthropic/models/*:rawPredict` on Vertex AI.
+class AgentPlatformModelClient:
+    """Claude via `publishers/anthropic/models/*:rawPredict` on Agent Platform.
 
     Requests rotate over `(project, location)` targets: a 404 marks a target
     dead (the model is not served there), so a model that only one of the
@@ -209,7 +209,7 @@ class VertexAnthropicModelClient:
     fallback — because `global` serves everything a project has access to.
     """
 
-    provider = "vertex"
+    provider = "agent-platform"
 
     def __init__(self, model: str, *, project: str | None = None, projects: list[str] | None = None,
                  location: str | None = None, tool_mode: str = "auto", beta_flag: str = "computer-use-2025-01-24",
@@ -220,7 +220,7 @@ class VertexAnthropicModelClient:
             raise ValueError(f"tool_mode must be one of {('auto', *TOOL_MODES)}, got {tool_mode!r}")
         self.projects = list(dict.fromkeys(p for p in [*(projects or []), project] if p))
         if not self.projects:
-            raise ValueError("VertexAnthropicModelClient needs at least one GCP project")
+            raise ValueError("AgentPlatformModelClient needs at least one GCP project")
         self.name = model
         self.model = model
         self.project = self.projects[0]
@@ -281,7 +281,7 @@ class VertexAnthropicModelClient:
 
     def _url(self, target: tuple[str, str]) -> str:
         project, location = target
-        return (f"https://{vertex_host(location)}/v1/projects/{project}/locations/{location}"
+        return (f"https://{api_host(location)}/v1/projects/{project}/locations/{location}"
                 f"/publishers/anthropic/models/{self.model}:rawPredict")
 
     # -- adaptation --------------------------------------------------------------
@@ -341,7 +341,7 @@ class VertexAnthropicModelClient:
             except httpx.HTTPError as e:
                 attempt += 1
                 if attempt > self.max_retries:
-                    raise ModelError(f"Vertex AI unreachable after {attempt - 1} retries: {e}") from e
+                    raise ModelError(f"Agent Platform unreachable after {attempt - 1} retries: {e}") from e
                 await self._backoff(attempt)
                 rotation += 1
                 continue
@@ -360,7 +360,7 @@ class VertexAnthropicModelClient:
             if resp.status_code in RETRYABLE:
                 attempt += 1
                 if attempt > self.max_retries:
-                    raise ModelError(f"Vertex AI {resp.status_code} after {attempt - 1} retries: {message}")
+                    raise ModelError(f"Agent Platform {resp.status_code} after {attempt - 1} retries: {message}")
                 log.warning("%s: %s in %s/%s (attempt %d): %s", self.model, resp.status_code, project, location,
                             attempt, message[:120])
                 await self._backoff(attempt)
@@ -374,10 +374,10 @@ class VertexAnthropicModelClient:
                     continue
             if resp.status_code in (401, 403):
                 raise ModelError(
-                    f"Vertex AI denied the request ({resp.status_code}): {message}. Check "
+                    f"Agent Platform denied the request ({resp.status_code}): {message}. Check "
                     f"`gcloud auth application-default login` and that project {project} may use "
                     f"publisher model {self.model}.")
-            raise ModelError(f"Vertex AI error {resp.status_code}: {message}")
+            raise ModelError(f"Agent Platform error {resp.status_code}: {message}")
 
     async def _backoff(self, attempt: int) -> None:
         await asyncio.sleep(min(30.0, (2 ** attempt) * 0.5 + random.random()))

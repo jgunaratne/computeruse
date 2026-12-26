@@ -7,11 +7,11 @@ import time
 
 import pytest
 
+from computeruse.agent.agent_platform import AgentPlatformModelClient
 from computeruse.agent.discovery import DiscoveredModel, DiscoveryResult
 from computeruse.agent.gemini import GeminiModelClient
 from computeruse.agent.model import AnthropicModelClient
 from computeruse.agent.providers import ModelCatalog
-from computeruse.agent.vertex import VertexAnthropicModelClient
 from computeruse.config import Settings
 
 
@@ -51,7 +51,7 @@ def test_nothing_configured_means_nothing_available(tmp_path):
     assert not cat.any_available() and cat.default_model() is None
     assert all(not m.available and m.reason for m in cat.models())
     ok, reason = cat.check("claude-sonnet-4-5")
-    assert not ok and "vertex is unavailable" in reason and "Application Default Credentials" in reason
+    assert not ok and "agent-platform is unavailable" in reason and "Application Default Credentials" in reason
     ok, reason = cat.check("gemini-3.8-flash")
     assert not ok and "GEMINI_API_KEY is not set" in reason
     ok, reason = cat.check("gpt-9")
@@ -59,21 +59,21 @@ def test_nothing_configured_means_nothing_available(tmp_path):
     with pytest.raises(ValueError, match="unavailable"):
         cat.make("claude-sonnet-4-5")
     summary = cat.summary()
-    assert set(summary["providers"]) == {"anthropic", "vertex", "gemini", "antigravity"}
+    assert set(summary["providers"]) == {"anthropic", "agent-platform", "gemini", "antigravity"}
     assert summary["preference"] == "auto"
     assert "fake" in cat.status["antigravity"].reason and not cat.status["antigravity"].available
     assert "antigravity:<id>" in cat.check("sonnet-high")[1]
 
 
-def test_adc_only_routes_claude_to_vertex_and_gemini_through_vertex(tmp_path):
+def test_adc_only_routes_claude_and_gemini_through_google_cloud(tmp_path):
     cat = catalog(tmp_path, has_adc=True)
     assert cat.project == "proj"
-    assert cat.resolve("claude-opus-5-5") == ("vertex", "claude-opus-5-5")
+    assert cat.resolve("claude-opus-5-5") == ("agent-platform", "claude-opus-5-5")
     assert cat.resolve("gemini-helium") == ("gemini", "gemini-helium")
     assert cat.status["anthropic"].available is False
-    assert cat.status["gemini"].available and cat.status["gemini"].detail["route"] == "vertex"
+    assert cat.status["gemini"].available and cat.status["gemini"].detail["route"] == "agent-platform"
     models = {m.id: m for m in cat.models()}
-    # anthropic-only suggestions (opus-4-1, haiku) are not listed: claude-* resolves to vertex here
+    # anthropic-only suggestions (opus-4-1, haiku) are not listed: claude-* resolves to Agent Platform here
     assert set(models) == {"claude-opus-5-5", "claude-sonnet-5", "claude-sonnet-4-5", "gemini-4-neon",
                            "gemini-helium"}
     assert models["claude-opus-5-5"].tool == "toolset" and models["claude-sonnet-4-5"].tool == "builtin"
@@ -89,14 +89,18 @@ def test_anthropic_key_wins_for_claude_ids(tmp_path):
     ids = [m.id for m in cat.models()]
     assert ids[0] == "claude-sonnet-4-5" and "claude-opus-4-1" in ids and "claude-opus-5-5" not in ids
     # explicit prefixes bypass auto-routing (and report that provider's availability)
-    assert cat.resolve("vertex:claude-opus-5-5") == ("vertex", "claude-opus-5-5")
-    assert cat.check("vertex:claude-opus-5-5")[0] is False
+    assert cat.resolve("agent-platform:claude-opus-5-5") == ("agent-platform", "claude-opus-5-5")
+    assert cat.check("agent-platform:claude-opus-5-5")[0] is False
+    # a chat or a setting saved before Google renamed the service keeps working
+    assert cat.resolve("vertex:claude-opus-5-5") == ("agent-platform", "claude-opus-5-5")
+    assert cat.resolve("other:claude-opus-5-5")[0] == "unknown"
+    assert catalog(tmp_path, model_provider="vertex").settings.model_provider == "agent-platform"
     assert cat.models()[0].tool == "builtin"
 
 
 def test_hard_provider_preference_disables_the_others(tmp_path):
-    cat = catalog(tmp_path, has_adc=True, anthropic_api_key="sk-test", gemini_api_key="g", model_provider="vertex")
-    assert cat.resolve("claude-sonnet-4-5") == ("vertex", "claude-sonnet-4-5")
+    cat = catalog(tmp_path, has_adc=True, anthropic_api_key="sk-test", gemini_api_key="g", model_provider="agent-platform")
+    assert cat.resolve("claude-sonnet-4-5") == ("agent-platform", "claude-sonnet-4-5")
     assert cat.status["anthropic"].available is False and "disabled by" in cat.status["anthropic"].reason
     assert cat.status["gemini"].available is False
     assert available_ids(cat) == ["claude-sonnet-4-5", "claude-opus-5-5", "claude-sonnet-5"]  # default id sorts first
@@ -111,7 +115,7 @@ def test_hard_provider_preference_disables_the_others(tmp_path):
     assert not cat.any_available() and all("none" in st.reason for st in cat.status.values())
 
 
-def test_gemini_key_takes_precedence_over_vertex_for_gemini(tmp_path):
+def test_gemini_key_takes_precedence_over_google_cloud_for_gemini(tmp_path):
     cat = catalog(tmp_path, has_adc=True, gemini_api_key="g")
     assert cat.status["gemini"].detail["route"] == "api_key"
     assert cat.status["gemini"].reason == "API key set"
@@ -123,25 +127,25 @@ async def test_make_builds_the_right_client(tmp_path):
     anthropic = cat.make("claude-sonnet-4-5")
     assert isinstance(anthropic, AnthropicModelClient) and anthropic.model == "claude-sonnet-4-5"
 
-    vertex = cat.make("vertex:claude-opus-5-5")
-    assert isinstance(vertex, VertexAnthropicModelClient)
-    assert vertex.describe() == {"provider": "vertex", "model": "claude-opus-5-5", "project": "proj",
+    cloud = cat.make("agent-platform:claude-opus-5-5")
+    assert isinstance(cloud, AgentPlatformModelClient)
+    assert cloud.describe() == {"provider": "agent-platform", "model": "claude-opus-5-5", "project": "proj",
                                  "projects": ["proj"],
                                  "locations": ["us-east5", "global", "us-central1", "europe-west1", "europe-west4"],
                                  "tool_mode": "toolset"}
-    assert vertex.thinking_effort == "low"
-    await vertex.aclose()
+    assert cloud.thinking_effort == "low"
+    await cloud.aclose()
 
     gemini = cat.make("gemini-3.8-flash")
     assert isinstance(gemini, GeminiModelClient) and gemini.route == "api_key" and gemini.thinking_level == "low"
     await gemini.aclose()
 
-    cat = catalog(tmp_path, has_adc=True, vertex_tool_mode="custom")
-    via_vertex = cat.make("gemini-3.8-flash")
-    assert isinstance(via_vertex, GeminiModelClient) and via_vertex.route == "vertex" and via_vertex.project == "proj"
-    await via_vertex.aclose()
+    cat = catalog(tmp_path, has_adc=True, agent_platform_tool_mode="custom")
+    via_cloud = cat.make("gemini-3.8-flash")
+    assert isinstance(via_cloud, GeminiModelClient) and via_cloud.route == "agent-platform" and via_cloud.project == "proj"
+    await via_cloud.aclose()
     forced = cat.make("claude-opus-5-5")
-    assert isinstance(forced, VertexAnthropicModelClient) and forced.tool_mode == "custom"
+    assert isinstance(forced, AgentPlatformModelClient) and forced.tool_mode == "custom"
     assert cat.models()[0].tool == "schema"
     await forced.aclose()
 
@@ -187,13 +191,13 @@ def result(models, projects=("a", "b"), probed=True) -> DiscoveryResult:
                            probed=probed)
 
 
-def test_multiple_projects_are_parsed_and_passed_to_the_vertex_client(tmp_path):
+def test_multiple_projects_are_parsed_and_passed_to_the_google_cloud_client(tmp_path):
     cat = catalog(tmp_path, has_adc=True, gcp_project="a, b,a b")
     assert cat.projects == ["a", "b"] and cat.project == "a"
-    assert cat.status["vertex"].reason == "ADC credentials, projects a, b"
-    assert cat.status["vertex"].detail["projects"] == ["a", "b"]
+    assert cat.status["agent-platform"].reason == "ADC credentials, projects a, b"
+    assert cat.status["agent-platform"].detail["projects"] == ["a", "b"]
     client = cat.make("claude-opus-5-5")
-    assert isinstance(client, VertexAnthropicModelClient) and client.projects == ["a", "b"]
+    assert isinstance(client, AgentPlatformModelClient) and client.projects == ["a", "b"]
     assert cat.summary()["projects"] == ["a", "b"]
     assert cat.summary()["discovery"]["status"] == "idle"
 
@@ -201,11 +205,11 @@ def test_multiple_projects_are_parsed_and_passed_to_the_vertex_client(tmp_path):
 async def test_discovery_drives_models_check_and_make(tmp_path):
     FakeDiscovery.calls.clear()
     fake = FakeDiscovery(result([
-        discovered(id="claude-opus-5-5", provider="vertex", label="Claude Opus 5.5", project="b",
-                   source="vertex-catalog", version="5.5", stage="GA"),
-        discovered(id="claude-sonnet-5", provider="vertex", label="Claude Sonnet 5", available=False,
+        discovered(id="claude-opus-5-5", provider="agent-platform", label="Claude Opus 5.5", project="b",
+                   source="agent-platform-catalog", version="5.5", stage="GA"),
+        discovered(id="claude-sonnet-5", provider="agent-platform", label="Claude Sonnet 5", available=False,
                    reason="not served in project a (404); not served in project b (404)", project="a"),
-        discovered(id="claude-sonnet-4-5", provider="vertex", label="Claude Sonnet 4.5", project="a"),
+        discovered(id="claude-sonnet-4-5", provider="agent-platform", label="Claude Sonnet 4.5", project="a"),
         discovered(id="gemini-3.8-flash", provider="gemini", label="Gemini 3.8 Flash", route="api_key",
                    source="gemini-api"),
         discovered(id="gemini-3.1-pro-preview", provider="gemini", label="Gemini 3.1 Pro", verified=False,
@@ -213,10 +217,10 @@ async def test_discovery_drives_models_check_and_make(tmp_path):
     ]))
     cat = catalog(tmp_path, has_adc=True, gemini_api_key="g", gcp_project="a,b", discovery_factory=fake.factory())
     res = await cat.discover()
-    assert res is fake.result and fake.providers == ["vertex", "gemini"] and fake.closed
+    assert res is fake.result and fake.providers == ["agent-platform", "gemini"] and fake.closed
     call = FakeDiscovery.calls[0]
     assert call["projects"] == ["a", "b"] and call["gemini_key"] == "g" and call["anthropic_key"] is None
-    assert call["probe"] is True and call["candidates"]["vertex"][:3] == ["claude-opus-5-5", "claude-sonnet-5",
+    assert call["probe"] is True and call["candidates"]["agent-platform"][:3] == ["claude-opus-5-5", "claude-sonnet-5",
                                                                          "claude-sonnet-4-5"]
 
     ids = [m.id for m in cat.models()]
@@ -225,23 +229,23 @@ async def test_discovery_drives_models_check_and_make(tmp_path):
                    "claude-sonnet-5"]
     by_id = {m.id: m for m in cat.models()}
     assert by_id["claude-opus-5-5"].verified and by_id["claude-opus-5-5"].project == "b"
-    assert by_id["claude-opus-5-5"].source == "vertex-catalog" and by_id["claude-opus-5-5"].stage == "GA"
+    assert by_id["claude-opus-5-5"].source == "agent-platform-catalog" and by_id["claude-opus-5-5"].stage == "GA"
     assert not by_id["gemini-3.1-pro-preview"].verified and by_id["gemini-3.1-pro-preview"].available
     assert not by_id["claude-sonnet-5"].available and "404" in by_id["claude-sonnet-5"].reason
 
     ok, reason = cat.check("claude-sonnet-5")
-    assert not ok and "not available via vertex" in reason and "refresh models" in reason
+    assert not ok and "not available via agent-platform" in reason and "refresh models" in reason
     assert cat.check("claude-sonnet-5@default")[0] is False  # version suffix is matched against the bare id
     assert cat.check("claude-opus-5-5") == (True, "verified")
     assert cat.check("claude-opus-9")[0] is True  # unknown to discovery → allowed, the request will tell
-    with pytest.raises(ValueError, match="not available via vertex"):
+    with pytest.raises(ValueError, match="not available via agent-platform"):
         cat.make("claude-sonnet-5")
 
     client = cat.make("claude-opus-5-5")
-    assert isinstance(client, VertexAnthropicModelClient) and client.projects == ["b", "a"]  # serving project first
+    assert isinstance(client, AgentPlatformModelClient) and client.projects == ["b", "a"]  # serving project first
     await client.aclose()
     client = cat.make("claude-sonnet-4-5")
-    assert isinstance(client, VertexAnthropicModelClient) and client.projects == ["a", "b"]
+    assert isinstance(client, AgentPlatformModelClient) and client.projects == ["a", "b"]
     await client.aclose()
 
     state = cat.discovery_state()
@@ -252,7 +256,7 @@ async def test_discovery_drives_models_check_and_make(tmp_path):
 
 async def test_discovery_is_shared_cached_and_forceable(tmp_path):
     FakeDiscovery.calls.clear()
-    fake = FakeDiscovery(result([discovered(id="claude-opus-5-5", provider="vertex", project="a")]), delay=0.05)
+    fake = FakeDiscovery(result([discovered(id="claude-opus-5-5", provider="agent-platform", project="a")]), delay=0.05)
     cat = catalog(tmp_path, has_adc=True, discovery_factory=fake.factory())
     first, second = await asyncio.gather(cat.discover(), cat.discover())  # concurrent callers share one run
     assert first is second and len(FakeDiscovery.calls) == 1
@@ -279,15 +283,15 @@ async def test_discovery_off_and_failure_fall_back_to_suggestions(tmp_path):
 
 async def test_discovered_ids_are_prefixed_when_auto_routing_goes_elsewhere(tmp_path):
     fake = FakeDiscovery(result([
-        discovered(id="claude-sonnet-4-5", provider="vertex", project="proj"),
+        discovered(id="claude-sonnet-4-5", provider="agent-platform", project="proj"),
         discovered(id="claude-sonnet-4-5", provider="anthropic", source="anthropic-api"),
-        discovered(id="gemini-3.8-flash", provider="gemini", route="vertex", project="proj"),
+        discovered(id="gemini-3.8-flash", provider="gemini", route="agent-platform", project="proj"),
     ], projects=("proj",)))
     cat = catalog(tmp_path, has_adc=True, anthropic_api_key="sk", discovery_factory=fake.factory())
     await cat.discover()
     ids = [m.id for m in cat.models()]
-    assert "claude-sonnet-4-5" in ids and "vertex:claude-sonnet-4-5" in ids and "gemini-3.8-flash" in ids
-    assert isinstance(cat.make("vertex:claude-sonnet-4-5"), VertexAnthropicModelClient)
+    assert "claude-sonnet-4-5" in ids and "agent-platform:claude-sonnet-4-5" in ids and "gemini-3.8-flash" in ids
+    assert isinstance(cat.make("agent-platform:claude-sonnet-4-5"), AgentPlatformModelClient)
     assert isinstance(cat.make("claude-sonnet-4-5"), AnthropicModelClient)
     gem = cat.make("gemini-3.8-flash")
     assert isinstance(gem, GeminiModelClient) and gem.project == "proj"

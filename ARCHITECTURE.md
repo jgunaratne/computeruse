@@ -19,7 +19,7 @@ measurable**. Four principles shaped the design:
    tool whose input is `{"action": ...}`). Every backend — real Chrome on a
    virtual display, the live GNOME desktop, a container, a remote VM, a
    simulated OS — consumes the same typed `Action` objects, and every model
-   provider — Claude on Vertex AI, Claude on the Anthropic API, Gemini —
+   provider — Claude on Google Cloud, Claude on the Anthropic API, Gemini —
    translates to and from that transcript inside its client. The agent loop
    never knows which computer it is driving or which API served the model.
 2. **Observable by construction.** The loop does not log; it *emits events*.
@@ -55,7 +55,7 @@ flowchart LR
 
     subgraph Model["Model clients (one canonical transcript)"]
         CAT["ModelCatalog<br/>detect credentials, resolve ids"]
-        VTX["VertexAnthropicModelClient"]
+        VTX["AgentPlatformModelClient"]
         ANTH["AnthropicModelClient"]
         GEM["GeminiModelClient"]
         SCR["ScriptedModelClient"]
@@ -86,8 +86,8 @@ flowchart LR
     ORCH --> REG --> Computers
     ORCH --> CAT --> Model
     LOOP --> Model
-    VTX -- "rawPredict, ADC token" --> Vertex[("Vertex AI<br/>publishers/anthropic")]
-    GEM -- "generateContent" --> GeminiAPI[("Gemini API / Vertex<br/>publishers/google")]
+    VTX -- "rawPredict, ADC token" --> Agent Platform[("Agent Platform<br/>publishers/anthropic")]
+    GEM -- "generateContent" --> GeminiAPI[("Gemini API / Agent Platform<br/>publishers/google")]
     ANTH -- "Messages API" --> Claude[("Anthropic API")]
     DC --> DAEMON
     RC --> DAEMON
@@ -119,8 +119,8 @@ session so a crash there cannot take the server down.
 | `computeruse/agent/loop.py` | `AgentLoop`, `RunConfig`, `SessionController`, `CoordinateScaler` |
 | `computeruse/agent/guardrails.py` | Rules, decision precedence, `GuardrailPolicy.default` |
 | `computeruse/agent/model.py` | Canonical transcript contract, `ModelTurn`, `AnthropicModelClient`, `ScriptedModelClient`, `ReplayModelClient`, `sanitize_for_anthropic` |
-| `computeruse/agent/vertex.py` | `VertexAnthropicModelClient` (Claude on Vertex AI via ADC), tool-mode negotiation, toolset ⇄ canonical translation, `AdcTokenSource`, `detect_adc` |
-| `computeruse/agent/gemini.py` | `GeminiModelClient` (Developer API key or Vertex), canonical ⇄ Gemini `contents` translation |
+| `computeruse/agent/agent_platform.py` | `AgentPlatformModelClient` (Claude on Google Cloud via ADC), tool-mode negotiation, toolset ⇄ canonical translation, `AdcTokenSource`, `detect_adc` |
+| `computeruse/agent/gemini.py` | `GeminiModelClient` (Developer API key or Agent Platform), canonical ⇄ Gemini `contents` translation |
 | `computeruse/agent/antigravity.py` | `AntigravityModelClient`: Antigravity's local Language Server as a provider (Connect-JSON client, model catalogue with quota, JSON reply protocol, one stateful conversation per session), `detect_antigravity` |
 | `computeruse/agent/discovery.py` | `ModelDiscovery`: lists provider catalogues, verifies each (model, project) with a 1-token probe, ranks the result |
 | `computeruse/agent/providers.py` | `ModelCatalog`: credential detection, model-id → provider resolution, suggested models with availability, client construction |
@@ -502,7 +502,7 @@ count too — "waiting forever" is one of the most common real failure modes.
 
 * **Model**: every client retries rate limits, 5xx/529 overloads and
   connection errors with backoff (`model_max_retries`), records `retries` and
-  latency per call, and raises `ModelError` otherwise. The Vertex client also
+  latency per call, and raises `ModelError` otherwise. The Agent Platform client also
   *adapts* instead of failing: a 400 about the tool definition switches tool
   mode (builtin → toolset → JSON schema), a 400 about `cache_control` or
   thinking drops that feature, and a 404 marks the location dead and tries the
@@ -629,7 +629,7 @@ metrics slice by `model` without caring about the route.
 flowchart LR
     LOOP["AgentLoop<br/>canonical transcript"] --> CAT["ModelCatalog.resolve(id)"]
     CAT -- "claude-* + ANTHROPIC_API_KEY" --> ANTH["AnthropicModelClient<br/>Messages API, computer_20250124"]
-    CAT -- "claude-* (no key) / vertex:" --> VTX["VertexAnthropicModelClient<br/>rawPredict + ADC"]
+    CAT -- "claude-* (no key) / agent-platform:" --> VTX["AgentPlatformModelClient<br/>rawPredict + ADC"]
     CAT -- "gemini-* / gemini:" --> GEM["GeminiModelClient<br/>generateContent"]
     CAT -- "antigravity: / MODEL_*" --> AG["AntigravityModelClient<br/>local Language Server, Connect-JSON"]
     AG --> JSONP["tool-less conversation<br/>JSON reply protocol → tool_use"]
@@ -637,8 +637,8 @@ flowchart LR
     GEM --> FN["functionDeclarations = computer_tool_schema<br/>contents: functionResponse → inlineData"]
 ```
 
-**Why Vertex.** Where the public Anthropic API is unreachable, or no Anthropic
-key exists, Vertex AI's Anthropic publisher endpoint with Application Default
+**Why Agent Platform.** Where the public Anthropic API is unreachable, or no Anthropic
+key exists, Agent Platform's Anthropic publisher endpoint with Application Default
 Credentials (`POST …/publishers/anthropic/models/{model}:rawPredict`, body
 `anthropic_version: vertex-2023-10-16`) serves the same Claude models.
 `AdcTokenSource` loads ADC lazily, refreshes tokens off the event loop, and the
@@ -650,7 +650,7 @@ must name a project with publisher access.
 project(s), `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, reachability of an
 Antigravity Language Server — which also yields its model list), honours the
 `COMPUTERUSE_MODEL_PROVIDER` preference (`auto` / a hard pin / `none`), resolves
-a model id to `(provider, bare id)` — explicit `vertex:` / `anthropic:` /
+a model id to `(provider, bare id)` — explicit `agent-platform:` / `anthropic:` /
 `gemini:` / `antigravity:` prefixes win, and a bare `MODEL_*` enum routes to
 Antigravity — and reports model ids with availability and a human reason. `GET /api/config`, `GET /api/models`, the console's model picker,
 `computeruse doctor` / `computeruse models` and `POST /api/sessions` validation
@@ -659,7 +659,7 @@ refuse.
 
 **Discovery (which ids are really callable).** Credentials say a provider is
 reachable; they do not say which models it will serve. Probed 2026-10: the
-Vertex publisher catalogue lists twelve Claude models, one project served two
+Agent Platform publisher catalogue lists twelve Claude models, one project served two
 of them (`claude-opus-5-5`, and `claude-sonnet-4-5` — which is no longer in
 the catalogue), `claude-fable-*` answered 403 until publisher data-sharing is
 enabled, everything else 404s, and a second project served `claude-sonnet-5`
@@ -668,7 +668,7 @@ cheap access check. `ModelDiscovery` therefore works in two phases:
 
 ```mermaid
 flowchart LR
-    L1["Vertex publisher catalogue (anthropic, google)"] --> U["candidates = listing ∪ suggested ∪ configured default, filtered to claude-* and text/vision gemini ≥ 2.5"]
+    L1["Agent Platform publisher catalogue (anthropic, google)"] --> U["candidates = listing ∪ suggested ∪ configured default, filtered to claude-* and text/vision gemini ≥ 2.5"]
     L2["Gemini models.list (API key)"] --> U
     L3["Anthropic /v1/models (API key)"] --> U
     U --> P["1-token probe per (model, project), concurrency 6"]
@@ -685,13 +685,13 @@ catalog serves the suggested ids with provider-level availability. Once it has,
 with `verified`, `source`, `project`, `version` and `stage`; `check()` refuses
 an id discovery saw fail (✗ in the picker, 400 from `POST /api/sessions`)
 while still allowing ids discovery never saw, so a brand-new build can be typed
-in and validated by its first request; and `make()` orders the Vertex
+in and validated by its first request; and `make()` orders the Agent Platform
 client's projects so the serving one goes first. Listing failures are reported
 per provider and the suggested ids are still probed. `probe` / `list` / `off`
 modes trade verification for zero network calls.
 
 **Multiple projects.** `GOOGLE_CLOUD_PROJECT` accepts a comma-separated list.
-`VertexAnthropicModelClient` then rotates over `(project, location)` targets,
+`AgentPlatformModelClient` then rotates over `(project, location)` targets,
 location-major so every project's `global` endpoint is tried before any
 regional fallback: a 404 marks one target dead, a 403 (project-scoped —
 permission or data-sharing) marks all of that project's targets dead and falls
@@ -699,12 +699,12 @@ through to the next project, a 401 fails immediately because credentials are
 shared. Billing follows the project in the request path, so the per-session
 cost estimate is per model, not per project.
 
-**Vertex tool modes.** Different Claude builds expose the computer tool
+**Agent Platform tool modes.** Different Claude builds expose the computer tool
 differently, and the API reports that only as a 400 on the request:
 
 | Mode | Wire format | When |
 |---|---|---|
-| `builtin` | the loop's `computer_20250124` tool, beta flag as the `anthropic-beta` *header* (the body field is rejected on Vertex) | Claude 4.x (`claude-sonnet-4-5` verified) |
+| `builtin` | the loop's `computer_20250124` tool, beta flag as the `anthropic-beta` *header* (the body field is rejected on Agent Platform) | Claude 4.x (`claude-sonnet-4-5` verified) |
 | `toolset` | `tools: [{"type": "computer_toolset_20260801"}]` — no name or display fields allowed. The API serves one tool per action and tags calls with `toolset_name: "computer"`; every `tool_result` must echo it | Claude 5.x (`claude-opus-5-5` verified) |
 | `custom` | `computer_tool_schema(display)`: the same action vocabulary as a flat JSON-schema tool | any model; last resort |
 
@@ -729,7 +729,7 @@ count always matches the previous turn's calls; consecutive same-role turns
 (e.g. an operator nudge after a tool result) are merged, which Gemini requires.
 Thought parts are dropped; `MAX_TOKENS` maps to `stop_reason=max_tokens` so the
 loop's truncation recovery applies. The same client serves the Developer API
-(`x-goog-api-key`) and Vertex (`publishers/google/models/*`, ADC) because the
+(`x-goog-api-key`) and Agent Platform (`publishers/google/models/*`, ADC) because the
 bodies are identical. The dedicated `gemini-2.5-computer-use-preview` model
 speaks a different action vocabulary and is not wired up.
 
@@ -1332,13 +1332,13 @@ flowchart TB
   and a per-task "trusted domains" prompt would reduce friction.
 * Metrics are computed on read; a periodic materialised rollup would be needed
   for long windows at scale.
-* Model routes verified end to end: Claude on Vertex (`claude-sonnet-4-5`,
+* Model routes verified end to end: Claude on Agent Platform (`claude-sonnet-4-5`,
   `claude-opus-5-5`), Gemini via API key (`gemini-3.8-flash`) and Antigravity
   (Gemini Flash-class model through a local Language Server). The public
   Anthropic API client is covered by unit tests only (no key was available),
   and the Opus 5.5 / Gemini 3.x prices are assumptions until confirmed.
 * Gemini's dedicated `gemini-2.5-computer-use-preview` model (its own action
-  vocabulary and safety-decision protocol) and Vertex model listing (needs a
+  vocabulary and safety-decision protocol) and Agent Platform model listing (needs a
   quota project) are not integrated; the catalog lists curated ids instead.
 * The Antigravity route depends on a local Language Server and its unofficial
   Connect-JSON RPCs (observed, not documented: a server update may change

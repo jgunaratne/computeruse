@@ -5,7 +5,7 @@ import type { DiscoveryState, ModelInfo } from "../types";
 import { Picker, type PickerGroup, type PickerItem } from "./Picker";
 
 export const PROVIDER_LABEL: Record<ModelInfo["provider"], string> = {
-  vertex: "Claude on Vertex AI",
+  "agent-platform": "Claude on Google Cloud",
   anthropic: "Anthropic API",
   gemini: "Gemini",
   antigravity: "Antigravity (local Language Server)",
@@ -71,7 +71,7 @@ export function discoverySummary(d: DiscoveryState): string {
   return `${what}${where} · ${fmtRelative(d.refreshed_at)}${errs}`;
 }
 
-/** "vertex is unavailable for 'x': no Application Default Credentials (Your default…" → "No Application Default Credentials" */
+/** "agent-platform is unavailable for 'x': no Application Default Credentials (Your default…" → "No Application Default Credentials" */
 function shortReason(reason: string): string {
   const text = reason.replace(/^[^:]*unavailable for [^:]*: /, "").split(" (")[0];
   return text.charAt(0).toUpperCase() + text.slice(1);
@@ -178,7 +178,7 @@ export function ModelSelect({
       {selectValue === CUSTOM && (
         <input
           className="input mono"
-          placeholder="e.g. vertex:claude-sonnet-4-5@20250929, gemini-4-neon or antigravity:<model-id>"
+          placeholder="e.g. agent-platform:claude-sonnet-4-5@20250929, gemini-4-neon or antigravity:<model-id>"
           value={custom || (known ? "" : value)}
           onChange={(e) => {
             setCustom(e.target.value);

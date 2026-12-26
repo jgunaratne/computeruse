@@ -450,7 +450,7 @@ async def test_discovery_lists_antigravity_models_without_probing():
     ls = FakeLS()
     disc = ModelDiscovery(projects=[], antigravity=ENDPOINT, transport=ls.transport())
     try:
-        res = await disc.run(["antigravity", "vertex"])  # vertex has no project: skipped
+        res = await disc.run(["antigravity", "agent-platform"])  # Agent Platform has no project: skipped
     finally:
         await disc.aclose()
     assert ls.methods() == ["GetCascadeModelConfigData"] and res.errors == {}

@@ -195,15 +195,15 @@ export interface Backend {
 export interface ModelInfo {
   id: string;
   label: string;
-  provider: "anthropic" | "vertex" | "gemini" | "antigravity";
+  provider: "anthropic" | "agent-platform" | "gemini" | "antigravity";
   available: boolean;
   reason: string;
   /** How the computer tool reaches the model; `json` = Antigravity's reply protocol (no function calling). */
   tool: "builtin" | "toolset" | "schema" | "json";
   /** Availability confirmed by a live 1-token request (discovery), not just inferred from credentials. */
   verified: boolean;
-  source: "suggested" | "configured" | "vertex-catalog" | "gemini-api" | "anthropic-api" | "antigravity" | string;
-  /** Vertex routes: the GCP project that serves the model. */
+  source: "suggested" | "configured" | "agent-platform-catalog" | "gemini-api" | "anthropic-api" | "antigravity" | string;
+  /** Agent Platform routes: the GCP project that serves the model. */
   project: string | null;
   version: string;
   stage: string;

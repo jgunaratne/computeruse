@@ -58,7 +58,7 @@ def ok() -> httpx.Response:
     return httpx.Response(200, json={"content": [{"type": "text", "text": "hi"}], "usage": {"output_tokens": 1}})
 
 
-def vertex_probe(table: dict[tuple[str, str], int | Exception]):
+def cloud_probe(table: dict[tuple[str, str], int | Exception]):
     """rawPredict/generateContent responder keyed by (model, project)."""
 
     def respond(request: httpx.Request) -> httpx.Response:
@@ -149,29 +149,29 @@ def test_classify_table():
 
 
 def test_find_matches_version_suffixes():
-    res = DiscoveryResult(models=[DiscoveredModel(id="claude-sonnet-5", provider="vertex", label="", available=True,
+    res = DiscoveryResult(models=[DiscoveredModel(id="claude-sonnet-5", provider="agent-platform", label="", available=True,
                                                   reason="")], projects=["a"], started_at=0, finished_at=1,
                           probed=True)
-    assert res.find("vertex", "claude-sonnet-5@default") is res.models[0]
-    assert res.find("vertex", "claude-sonnet-5@20260101") is res.models[0]
+    assert res.find("agent-platform", "claude-sonnet-5@default") is res.models[0]
+    assert res.find("agent-platform", "claude-sonnet-5@20260101") is res.models[0]
     assert res.find("anthropic", "claude-sonnet-5") is None
-    assert res.find("vertex", "claude-opus-5-5") is None
+    assert res.find("agent-platform", "claude-opus-5-5") is None
     assert res.duration_ms == 1000 and res.age_s > 0
 
 
-# -- Claude on Vertex ------------------------------------------------------------------------
+# -- Claude on Agent Platform ------------------------------------------------------------------------
 
 
-async def test_vertex_claude_unions_catalogue_with_candidates_and_picks_the_serving_project():
+async def test_agent_platform_claude_unions_catalogue_with_candidates_and_picks_the_serving_project():
     router = Router()
     router.get("/publishers/anthropic/models",
                publisher_listing("claude-opus-5-5", "claude-sonnet-5", "claude-fable-5", "claude-haiku-4-5"))
-    router.post(":rawPredict", vertex_probe({
+    router.post(":rawPredict", cloud_probe({
         ("claude-opus-5-5", "a"): 200, ("claude-sonnet-5", "b"): 200, ("claude-sonnet-4-5", "a"): 200,
         ("claude-fable-5", "a"): 403, ("claude-fable-5", "b"): 403,
     }))
-    disc = discovery(router, candidates={"vertex": ["claude-sonnet-4-5", "claude-opus-5-5"]})
-    res = await disc.run(["vertex"])
+    disc = discovery(router, candidates={"agent-platform": ["claude-sonnet-4-5", "claude-opus-5-5"]})
+    res = await disc.run(["agent-platform"])
     await disc.aclose()
 
     listing = next(r for r in router.requests if r.method == "GET")
@@ -186,7 +186,7 @@ async def test_vertex_claude_unions_catalogue_with_candidates_and_picks_the_serv
                                           "claude-haiku-4-5"]
     m = by_id(res.models)
     opus = m["claude-opus-5-5"]
-    assert opus.available and opus.verified and opus.project == "a" and opus.source == "vertex-catalog"
+    assert opus.available and opus.verified and opus.project == "a" and opus.source == "agent-platform-catalog"
     assert opus.label == "Claude Opus 5.5" and opus.stage == "GA" and opus.probe_ms is not None
     assert opus.reason.startswith("verified in project a")
     sonnet5 = m["claude-sonnet-5"]
@@ -200,14 +200,14 @@ async def test_vertex_claude_unions_catalogue_with_candidates_and_picks_the_serv
     assert not haiku.available and haiku.reason == "not served in projects a, b (404)"  # identical verdicts collapse
 
 
-async def test_vertex_listing_failure_still_probes_candidates():
+async def test_agent_platform_listing_failure_still_probes_candidates():
     router = Router()
     router.get("/publishers/anthropic/models", {"error": {"message": "Permission denied"}}, status=403)
-    router.post(":rawPredict", vertex_probe({("claude-opus-5-5", "a"): 200}))
-    disc = discovery(router, projects=["a"], candidates={"vertex": ["claude-opus-5-5", "claude-sonnet-5"]})
-    res = await disc.run(["vertex"])
+    router.post(":rawPredict", cloud_probe({("claude-opus-5-5", "a"): 200}))
+    disc = discovery(router, projects=["a"], candidates={"agent-platform": ["claude-opus-5-5", "claude-sonnet-5"]})
+    res = await disc.run(["agent-platform"])
     await disc.aclose()
-    assert "catalogue unavailable" in res.errors["vertex"] and "403" in res.errors["vertex"]
+    assert "catalogue unavailable" in res.errors["agent-platform"] and "403" in res.errors["agent-platform"]
     m = by_id(res.models)
     assert m["claude-opus-5-5"].available and m["claude-opus-5-5"].project == "a"
     assert not m["claude-sonnet-5"].available and m["claude-sonnet-5"].reason == "not served in project a (404)"
@@ -216,8 +216,8 @@ async def test_vertex_listing_failure_still_probes_candidates():
 async def test_list_mode_skips_probes_and_marks_everything_unverified():
     router = Router()
     router.get("/publishers/anthropic/models", publisher_listing("claude-opus-5-5"))
-    disc = discovery(router, probe=False, candidates={"vertex": ["claude-sonnet-4-5"]})
-    res = await disc.run(["vertex"])
+    disc = discovery(router, probe=False, candidates={"agent-platform": ["claude-sonnet-4-5"]})
+    res = await disc.run(["agent-platform"])
     await disc.aclose()
     assert not router.posts() and not res.probed
     m = by_id(res.models)
@@ -229,9 +229,9 @@ async def test_list_mode_skips_probes_and_marks_everything_unverified():
 async def test_transport_errors_make_a_model_unverified_not_unavailable():
     router = Router()
     router.get("/publishers/anthropic/models", publisher_listing("claude-opus-5-5"))
-    router.post(":rawPredict", vertex_probe({("claude-opus-5-5", "a"): httpx.ConnectError("boom")}))
+    router.post(":rawPredict", cloud_probe({("claude-opus-5-5", "a"): httpx.ConnectError("boom")}))
     disc = discovery(router, projects=["a"])
-    res = await disc.run(["vertex"])
+    res = await disc.run(["agent-platform"])
     await disc.aclose()
     m = res.models[0]
     assert m.available and not m.verified and "unverified" in m.reason and "ConnectError" in m.reason
@@ -242,15 +242,15 @@ async def test_provider_job_crash_is_reported_not_raised():
         raise RuntimeError("no ADC here")
 
     router = Router()
-    disc = discovery(router, projects=["a"], token_source=broken_token, candidates={"vertex": ["claude-opus-5-5"]})
-    res = await disc.run(["vertex", "gemini"])  # gemini via vertex too: both jobs fail on the token
+    disc = discovery(router, projects=["a"], token_source=broken_token, candidates={"agent-platform": ["claude-opus-5-5"]})
+    res = await disc.run(["agent-platform", "gemini"])  # gemini via Agent Platform too: both jobs fail on the token
     await disc.aclose()
-    assert res.models == [] and "no ADC here" in res.errors["vertex"] and "no ADC here" in res.errors["gemini"]
+    assert res.models == [] and "no ADC here" in res.errors["agent-platform"] and "no ADC here" in res.errors["gemini"]
 
 
 async def test_nothing_to_do_without_credentials():
     disc = discovery(Router(), projects=[])
-    res = await disc.run(["vertex", "gemini", "anthropic"])
+    res = await disc.run(["agent-platform", "gemini", "anthropic"])
     await disc.aclose()
     assert res.models == [] and res.errors == {}
 
@@ -295,17 +295,17 @@ async def test_gemini_api_key_route_lists_filters_and_probes():
     assert pro.available and pro.verified and "quota" in pro.reason
 
 
-async def test_gemini_via_vertex_when_no_api_key():
+async def test_gemini_via_cloud_when_no_api_key():
     router = Router()
     router.get("/publishers/google/models", publisher_listing("gemini-3.8-flash", "gemini-2.5-flash-image",
                                                                 "gemini-2.0-flash"))
-    router.post(":generateContent", vertex_probe({("gemini-3.8-flash", "b"): 200}))
+    router.post(":generateContent", cloud_probe({("gemini-3.8-flash", "b"): 200}))
     disc = discovery(router, candidates={"gemini": []})
     res = await disc.run(["gemini"])
     await disc.aclose()
     assert [m.id for m in res.models] == ["gemini-3.8-flash"]
     m = res.models[0]
-    assert m.available and m.route == "vertex" and m.project == "b" and m.source == "vertex-catalog"
+    assert m.available and m.route == "agent-platform" and m.project == "b" and m.source == "agent-platform-catalog"
     assert all("/publishers/google/models/gemini-3.8-flash:generateContent" in str(r.url) for r in router.posts())
 
 
@@ -342,18 +342,18 @@ async def test_anthropic_api_paginates_listing_and_probes_messages():
 async def test_run_only_touches_requested_providers():
     router = Router()
     router.get("/publishers/anthropic/models", publisher_listing("claude-opus-5-5"))
-    router.post(":rawPredict", vertex_probe({("claude-opus-5-5", "a"): 200}))
+    router.post(":rawPredict", cloud_probe({("claude-opus-5-5", "a"): 200}))
     disc = discovery(router, projects=["a"], gemini_key="g", anthropic_key="sk")
     t0 = time.time()
-    res = await disc.run(["vertex"])
+    res = await disc.run(["agent-platform"])
     await disc.aclose()
-    assert {m.provider for m in res.models} == {"vertex"}
+    assert {m.provider for m in res.models} == {"agent-platform"}
     assert all("aiplatform.googleapis.com" in str(r.url) for r in router.requests)
     assert res.started_at >= t0 - 1 and res.finished_at >= res.started_at
 
 
 @pytest.mark.parametrize("bad", ["gemini-3.8-flash-image", "claude"])
 def test_candidate_filters_apply_to_suggestions_too(bad):
-    disc = ModelDiscovery(projects=["a"], token_source=fake_token, candidates={"vertex": [bad], "gemini": [bad]})
+    disc = ModelDiscovery(projects=["a"], token_source=fake_token, candidates={"agent-platform": [bad], "gemini": [bad]})
     assert disc._merge_candidates("gemini", {}, is_text_gemini) == {}
-    assert "claude" not in disc._merge_candidates("vertex", {}, lambda mid: mid.startswith("claude-"))
+    assert "claude" not in disc._merge_candidates("agent-platform", {}, lambda mid: mid.startswith("claude-"))

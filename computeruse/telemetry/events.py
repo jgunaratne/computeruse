@@ -131,7 +131,7 @@ def estimate_cost_usd(model: str, usage: Usage) -> float | None:
     provider, _, rest = model.partition(":")
     if provider == "antigravity" and rest:
         return None  # draws on the user's Antigravity quota, not billed in USD; never attribute a price
-    bare = rest if provider in ("anthropic", "vertex", "gemini") and rest else model
+    bare = rest or model
     match = max((p for p in PRICING if bare.startswith(p)), key=len, default=None)
     if match is None:
         return None

@@ -111,7 +111,7 @@ def computer_tool_schema(display: tuple[int, int]) -> dict:
     """The same action vocabulary as a plain JSON-schema tool.
 
     Used when the model API has no built-in computer tool (Gemini) or rejects
-    it (some Claude builds on Vertex). Kept deliberately flat — no `oneOf`,
+    it (some Claude builds on Agent Platform). Kept deliberately flat — no `oneOf`,
     `const` or `$ref` — so every provider's schema validator accepts it.
     """
     w, h = display

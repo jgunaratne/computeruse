@@ -9,7 +9,7 @@ Web console (React/TS) ──HTTP/WS──► API server + agent loop (FastAPI) 
         ▲   events, frames                │                                 (Xvfb + Chrome | GNOME)
         └─────────────────────────────────┤
                                           ▼
-                         Model providers: Claude (Anthropic API / Vertex AI) · Gemini · Antigravity
+                         Model providers: Claude (Anthropic API / Agent Platform) · Gemini · Antigravity
 ```
 
 - **Agent loop:** observe → think → act. Coordinates are scaled to model-friendly resolutions, with a harness-served `zoom` for small text, screen-settle detection, stuck detection that nudges before giving up, and step/time/cost budgets.
@@ -36,7 +36,7 @@ uv run computeruse doctor     # which computers/providers are usable here
 uv run computeruse serve      # http://127.0.0.1:8787
 ```
 
-In the console, choose **New task → Play a demo → Wikipedia article** to see a real Chrome session without an API key. To let a model drive, set `ANTHROPIC_API_KEY` (or configure Vertex/Gemini) and run:
+In the console, choose **New task → Play a demo → Wikipedia article** to see a real Chrome session without an API key. To let a model drive, set `ANTHROPIC_API_KEY` (or configure Agent Platform/Gemini) and run:
 
 ```bash
 uv run computeruse run -b browser -t "Find the population of Iceland on Wikipedia."

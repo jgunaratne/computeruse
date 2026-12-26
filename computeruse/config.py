@@ -10,8 +10,11 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Literal
 
-from pydantic import AliasChoices, Field
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Google Cloud's own name for the service changed in 2026. Saved chats and settings may still hold the old one.
+RENAMED_PROVIDERS = {"vertex": "agent-platform"}
 
 
 class Settings(BaseSettings):
@@ -30,21 +33,26 @@ class Settings(BaseSettings):
     access_token: str | None = None
 
     # --- model access -----------------------------------------------------
-    # auto: claude-* → Anthropic API if a key is set, else Vertex AI (ADC); gemini-* → Gemini API key, else Vertex;
+    # auto: claude-* → Anthropic API if a key is set, else Agent Platform (ADC); gemini-* → Gemini API key, else Agent Platform;
     # antigravity:* → the Language Server of a running Antigravity (its own model catalogue, no key).
-    model_provider: Literal["auto", "anthropic", "vertex", "gemini", "antigravity", "none"] = "auto"
+    model_provider: Literal["auto", "anthropic", "agent-platform", "gemini", "antigravity", "none"] = "auto"
+
+    @field_validator("model_provider", mode="before")
+    @classmethod
+    def _current_provider_name(cls, value: str) -> str:
+        return RENAMED_PROVIDERS.get(value, value)
+
     anthropic_api_key: str | None = Field(
         default=None, validation_alias=AliasChoices("COMPUTERUSE_ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY"))
     gemini_api_key: str | None = Field(
         default=None, validation_alias=AliasChoices("COMPUTERUSE_GEMINI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY"))
-    # Comma-separated list is allowed: Vertex access to a Claude model is per *project*, so a second project
+    # Comma-separated list is allowed: Agent Platform access to a Claude model is per *project*, so a second project
     # can unlock models the first is not entitled to. The first project is the default / billing project.
     gcp_project: str | None = Field(
         default=None, validation_alias=AliasChoices("COMPUTERUSE_GCP_PROJECT", "GOOGLE_CLOUD_PROJECT",
                                                     "GOOGLE_CLOUD_PROJECT_ID", "GCLOUD_PROJECT"))
     gcp_location: str | None = Field(  # None → "global" first, then regional fallbacks
-        default=None, validation_alias=AliasChoices("COMPUTERUSE_GCP_LOCATION", "GOOGLE_CLOUD_LOCATION",
-                                                    "VERTEX_LOCATION"))
+        default=None, validation_alias=AliasChoices("COMPUTERUSE_GCP_LOCATION", "GOOGLE_CLOUD_LOCATION"))
     # Antigravity Language Server (host:port). Unset → the address an Antigravity shell exports (ANTIGRAVITY_LS_ADDRESS),
     # else localhost:5387. The CSRF token likewise falls back to ANTIGRAVITY_CSRF_TOKEN, then to the token the
     # server publishes on its index page. Secret: never logged or returned by the API.
@@ -55,7 +63,7 @@ class Settings(BaseSettings):
     # Default model for the console's chat panel (an Antigravity model id/label, with or without the
     # "antigravity:" prefix). Unset → the first available Antigravity model whose label says "Flash".
     chat_model: str | None = None
-    vertex_tool_mode: Literal["auto", "builtin", "toolset", "custom"] = "auto"
+    agent_platform_tool_mode: Literal["auto", "builtin", "toolset", "custom"] = "auto"
     thinking_effort: Literal["minimal", "low", "medium", "high", "xhigh"] | None = None  # None → provider default
     # Override/add USD-per-million (input, output) prices, e.g. {"claude-opus-5-5": [5, 25]}.
     pricing_overrides: dict[str, tuple[float, float]] = Field(default_factory=dict)

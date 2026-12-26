@@ -51,9 +51,9 @@ from typing import Any
 
 import httpx
 
+from computeruse.agent.agent_platform import display_from_tools
 from computeruse.agent.model import ModelError, ModelTurn
 from computeruse.agent.prompts import ACTION_NAMES, computer_tool_schema
-from computeruse.agent.vertex import display_from_tools
 from computeruse.telemetry.events import Usage
 
 log = logging.getLogger("computeruse.antigravity")

@@ -4,7 +4,7 @@
   {
    "id": "claude-sonnet-4-5",
    "label": "Claude Sonnet 4.5",
-   "provider": "vertex",
+   "provider": "agent-platform",
    "available": false,
    "reason": "no credentials",
    "tool": "builtin",
@@ -17,7 +17,7 @@
   {
    "id": "claude-opus-5-5",
    "label": "Claude Opus 5.5",
-   "provider": "vertex",
+   "provider": "agent-platform",
    "available": false,
    "reason": "no credentials",
    "tool": "toolset",

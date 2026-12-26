@@ -17,7 +17,7 @@ detection, budgets, operator controls, metrics) is exercised without an API key.
  └──────────────┘  events,     └──────────────────────────┘  PNG frames,     └───────────────────────┘
                    frames              │        ▲             action results
                                        ▼        │
-                     Model providers: Claude on Vertex AI (ADC) · Anthropic API · Gemini
+                     Model providers: Claude on Google Cloud (ADC) · Anthropic API · Gemini
 ```
 
 Read [ARCHITECTURE.md](ARCHITECTURE.md) for how it all fits together.
@@ -27,7 +27,7 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) for how it all fits together.
 | Area | Highlights |
 |---|---|
 | **Computers** | `browser` (real Chrome on a sandboxed Xvfb display), `desktop` (this VM's GNOME session via Mutter RemoteDesktop/ScreenCast — Wayland-native), `simulated` (deterministic SimOS fixture), `remote` (any VM running the daemon), `docker` (sandbox image) |
-| **Models** | Claude via **Vertex AI** with Application Default Credentials (no Anthropic key needed), Claude via the Anthropic API, and **Gemini** via API key or Vertex. One canonical transcript; per-provider wire formats (built-in `computer_20250124` tool, the newer `computer_toolset_20260801`, or a plain JSON-schema tool) are negotiated automatically |
+| **Models** | Claude via **Agent Platform** with Application Default Credentials (no Anthropic key needed), Claude via the Anthropic API, and **Gemini** via API key or Agent Platform. One canonical transcript; per-provider wire formats (built-in `computer_20250124` tool, the newer `computer_toolset_20260801`, or a plain JSON-schema tool) are negotiated automatically |
 | **Agent harness** | Observe → think → act loop; coordinate scaling to model-friendly resolutions; harness-served `zoom` for small text; key `repeat`; screen-settle detection; screenshot history pruning; stuck detection with a nudge before giving up; recovery from `max_tokens`-truncated turns; step / time / cost budgets; retries & health checks around the computer |
 | **Guardrails** | Blocked key chords (stricter on a non-isolated desktop), domain allow/block lists for typed URLs, approval gates for credentials / card numbers / destructive shell commands, type-length limit. Per-session overrides can only *tighten* |
 | **Operator console** | Built on the **Craft Design System** (`web/public/vendor/craft-ds/`, 14 themes across Pro Spectrum, Studio, and Classic 3D bevel grammars + 4 UI font scales + `?theme=`/`?font=` deep links): live preview stream, timeline with model reasoning, action overlays (click rings, drag paths, scroll arrows, typed text), decision-vs-result frame scrubbing with `?step=N` deep links, pause / step / resume / cancel, approval banner, **take control** (click on the screen, type, press keys) and *instruct* the agent mid-task; an **assistant panel** that talks to an Antigravity model about the session on screen (timeline + latest screenshot attached automatically) |
@@ -65,22 +65,22 @@ The harness speaks one canonical transcript; providers are swapped per model id.
 
 | Provider | Credentials | Models (ids verified 2026-10) | How the `computer` tool reaches the model |
 |---|---|---|---|
-| **Vertex AI** (Claude) | `gcloud auth application-default login` + `GOOGLE_CLOUD_PROJECT` (one or more projects, comma-separated) | per project — e.g. `claude-opus-5-5`, `claude-sonnet-4-5` in one project; `claude-sonnet-5` in another | Claude 4.x: built-in `computer_20250124` (beta header). Claude 5.x: `computer_toolset_20260801` (one tool per action, adds `zoom`) |
+| **Agent Platform** (Claude) | `gcloud auth application-default login` + `GOOGLE_CLOUD_PROJECT` (one or more projects, comma-separated) | per project — e.g. `claude-opus-5-5`, `claude-sonnet-4-5` in one project; `claude-sonnet-5` in another | Claude 4.x: built-in `computer_20250124` (beta header). Claude 5.x: `computer_toolset_20260801` (one tool per action, adds `zoom`) |
 | **Anthropic API** | `ANTHROPIC_API_KEY` | any `claude-*` | built-in `computer_20250124` |
-| **Gemini** | `GEMINI_API_KEY`, or Vertex via ADC | `gemini-4-neon`, `gemini-helium` (also accepted as `gemini-4-helium`), … | plain JSON-schema function (same action vocabulary) |
+| **Gemini** | `GEMINI_API_KEY`, or Agent Platform via ADC | `gemini-4-neon`, `gemini-helium` (also accepted as `gemini-4-helium`), … | plain JSON-schema function (same action vocabulary) |
 | **Antigravity** | a running Antigravity Language Server (no key) | whatever your Antigravity offers: `antigravity:<model-id>` for any Gemini / Claude tier it lists, including builds not on the public APIs | JSON reply protocol: the model answers with one `{"action": …}` object per turn (no function calling) |
 
 Where the Anthropic public API is not reachable (or you have no Anthropic key),
-**Claude is served through Vertex AI's Anthropic publisher endpoint with
+**Claude is served through Agent Platform's Anthropic publisher endpoint with
 Application Default Credentials**:
 
 ```bash
 gcloud auth application-default login
 cat > .env <<'EOF'
-GOOGLE_CLOUD_PROJECT=my-project,other-project      # projects with Claude-on-Vertex access
+GOOGLE_CLOUD_PROJECT=my-project,other-project      # projects with Claude access
 GEMINI_API_KEY=AIza...                             # optional, for gemini-* ids
 EOF
-uv run computeruse doctor               # model:vertex ✓ projects my-project, other-project · model:gemini ✓ …
+uv run computeruse doctor               # model:agent-platform ✓ projects my-project, other-project · model:gemini ✓ …
 uv run computeruse models               # lists every candidate and *verifies* each one with a 1-token request
 uv run computeruse run -b simulated -m claude-opus-5-5 -t "Open Calculator and compute 12*7."
 ```
@@ -193,13 +193,13 @@ says so otherwise) and nothing more.
 
 ### Which models are available?
 
-Provider listings are not access lists: the Vertex publisher catalogue
+Provider listings are not access lists: the Agent Platform publisher catalogue
 names twelve Claude models, yet a given project is typically entitled to one or
 two of them, and a model that works (`claude-sonnet-4-5`) may be missing from
 the catalogue altogether. So the picker is driven by **live discovery**
 (`computeruse/agent/discovery.py`):
 
-1. **Candidates** = the provider's listing (Vertex publisher catalogue, Gemini
+1. **Candidates** = the provider's listing (Agent Platform publisher catalogue, Gemini
    `models.list`, Anthropic `/v1/models`) ∪ the suggested ids ∪ the configured
    default, filtered to text/vision models that can drive a screen.
 2. **Verification** = one `max_tokens=1` request per (model, project), ~10
@@ -214,7 +214,7 @@ be re-run from the **↻ Refresh** button next to the model picker,
 verified by a live request, ? means offered but not verified, ✗ means verified
 unavailable (the reason is shown, and the server refuses the id until a refresh
 says otherwise). When several projects are configured the serving project is
-shown per model and the Vertex client sends requests there first, falling back
+shown per model and the Agent Platform client sends requests there first, falling back
 across every (project, location) pair on 404/403.
 
 `COMPUTERUSE_MODEL_DISCOVERY=probe|list|off` selects full verification, listing
@@ -223,16 +223,16 @@ cache age. Custom ids (`Other model id…`) are always accepted and validated by
 the first real request.
 
 Routing rules (`computeruse/agent/providers.py`): `claude-*` → Anthropic API if a
-key is set, else Vertex; `gemini-*` → Gemini API key, else Vertex. Force a route
-with a prefix (`vertex:claude-sonnet-4-5`, `gemini:gemini-4-neon`) or globally
-with `COMPUTERUSE_MODEL_PROVIDER=auto|anthropic|vertex|gemini|none`. The console's
+key is set, else Agent Platform; `gemini-*` → Gemini API key, else Agent Platform. Force a route
+with a prefix (`agent-platform:claude-sonnet-4-5`, `gemini:gemini-4-neon`) or globally
+with `COMPUTERUSE_MODEL_PROVIDER=auto|anthropic|agent-platform|gemini|none`. The console's
 model picker, `GET /api/models` and `GET /api/config` list the discovered ids per
 provider with availability, the serving project and the reason when one is
-unavailable; a discovered Vertex model whose bare id would auto-route to the
-Anthropic API is listed as `vertex:<id>`.
+unavailable; a discovered Agent Platform model whose bare id would auto-route to the
+Anthropic API is listed as `agent-platform:<id>`.
 
 Tool formats are negotiated at request time: when the API rejects a tool
-definition with a 400 the Vertex client falls back builtin → toolset → JSON
+definition with a 400 the Agent Platform client falls back builtin → toolset → JSON
 schema (and drops prompt caching / thinking config the same way), so new model
 builds keep working without a code change. Prices for Opus 5.5 and the Gemini 3.x
 family are **assumptions** (see `telemetry/events.py`); override them with
@@ -457,7 +457,7 @@ Only the `/exec` and `/devtools/tabs` endpoints are used by verifiers; the agent
 itself needs just `/screenshot` and `/action`. (`--driver gnome` controls the VM's
 live GNOME session instead of a private Xvfb.)
 
-`MODEL` is a `claude-*` / `gemini-*` id (optionally prefixed `vertex:`,
+`MODEL` is a `claude-*` / `gemini-*` id (optionally prefixed `agent-platform:`,
 `anthropic:` or `gemini:`), `antigravity:<model-id>`, `scripted` (use a task's reference script) or
 `replay:<session_id>` (re-issue the model turns recorded in a previous session —
 useful for reproducing harness bugs deterministically).
@@ -470,15 +470,15 @@ accept their conventional un-prefixed names. The important ones:
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `GOOGLE_CLOUD_PROJECT` (+ ADC) | – | enables Claude on Vertex AI and Gemini via Vertex |
-| `GOOGLE_CLOUD_LOCATION` | – (`global`, then regional fallbacks) | Vertex location; a 404 marks it dead and the next one is tried |
+| `GOOGLE_CLOUD_PROJECT` (+ ADC) | – | enables Claude on Google Cloud and Gemini via Agent Platform |
+| `GOOGLE_CLOUD_LOCATION` | – (`global`, then regional fallbacks) | Agent Platform location; a 404 marks it dead and the next one is tried |
 | `ANTHROPIC_API_KEY` | – | Claude via the Anthropic API |
 | `GEMINI_API_KEY` | – | Gemini via the Developer API |
-| `COMPUTERUSE_MODEL_PROVIDER` | `auto` | `auto` / `anthropic` / `vertex` / `gemini` / `antigravity` / `none` — pin or disable providers |
+| `COMPUTERUSE_MODEL_PROVIDER` | `auto` | `auto` / `anthropic` / `agent-platform` / `gemini` / `antigravity` / `none` — pin or disable providers |
 | `COMPUTERUSE_ANTIGRAVITY_ADDRESS` / `_CSRF_TOKEN` / `_ARCHIVE` | auto-detected / `true` | Antigravity Language Server to use; the token is a secret; archive each session's (and chat's) conversation when it ends |
 | `COMPUTERUSE_CHAT_MODEL` | – (first Flash-class model) | default model of the console's assistant panel (`antigravity:` prefix optional) |
 | `COMPUTERUSE_MODEL` | `claude-sonnet-4-5` | default model (falls back to the first available suggestion) |
-| `COMPUTERUSE_VERTEX_TOOL_MODE` | `auto` | `builtin` / `toolset` / `custom`; `auto` picks by model family and adapts on 400 |
+| `COMPUTERUSE_AGENT_PLATFORM_TOOL_MODE` | `auto` | `builtin` / `toolset` / `custom`; `auto` picks by model family and adapts on 400 |
 | `COMPUTERUSE_THINKING_EFFORT` | – | `minimal` / `low` / `medium` / `high` / `xhigh` → adaptive thinking (Claude) / thinking level (Gemini); dropped if the model rejects it |
 | `COMPUTERUSE_PRICING_OVERRIDES` | `{}` | JSON `{model: [usd_in, usd_out]}` per million tokens |
 | `COMPUTERUSE_DEFAULT_MAX_STEPS` / `_MAX_DURATION_S` / `_MAX_COST_USD` | `40` / `900` / `3.0` | per-session budgets; each session may set its own (steps up to 5000) and raise them while running (`budget` control) |
@@ -569,7 +569,7 @@ Project layout:
 computeruse/
   computer/     actions (tool schema), Computer ABC, daemon (in-VM), remote/daemon clients,
                 simulated SimOS, docker sandbox client, backend registry, key chords
-  agent/        model clients (Vertex Claude / Anthropic / Gemini / scripted / replay), provider
+  agent/        model clients (Agent Platform Claude / Anthropic / Gemini / scripted / replay), provider
                 catalog, guardrails, prompts + tool schemas, AgentLoop
   telemetry/    event schema, SQLite store, in-process event bus, metrics + readout
   server/       FastAPI app, routes (REST + WS), orchestrator (sessions), schemas
@@ -602,7 +602,7 @@ the link it logs at startup (`docker compose logs`).
   `browser-smoke` 4/4 with DevTools-backed verifiers); API, WebSocket streaming,
   operator controls, evals and metrics. `docker` is verified down to the
   container runtime boundary only (fake `docker` CLI, real daemon).
-* Verified model routes: `claude-sonnet-4-5` and `claude-opus-5-5` on Vertex AI
+* Verified model routes: `claude-sonnet-4-5` and `claude-opus-5-5` on Agent Platform
   (ADC), `gemini-3.8-flash` via API key, and models served by an Antigravity
   Language Server, each completing SimOS tasks end to end. Currently only Claude
   models work as computer-use models through Antigravity (e.g. `claude-sonnet-4-6`);

@@ -133,7 +133,7 @@ async def test_api_key_route_request_and_parse():
     await client.aclose()
 
 
-async def test_vertex_route_uses_adc_and_the_google_publisher_path():
+async def test_agent_platform_route_uses_adc_and_the_google_publisher_path():
     rec, client = make_client([gemini([{"text": "done"}])], api_key=None, project="proj", location="us-central1")
     turn = await call(client)
     req = rec.requests[0]
@@ -141,7 +141,7 @@ async def test_vertex_route_uses_adc_and_the_google_publisher_path():
     assert req.url.path == "/v1/projects/proj/locations/us-central1/publishers/google/models/gemini-x:generateContent"
     assert req.headers["authorization"] == "Bearer tok" and "x-goog-api-key" not in req.headers
     assert turn.stop_reason == "end_turn" and turn.texts == ["done"]
-    assert client.describe() == {"provider": "gemini", "model": "gemini-x", "route": "vertex", "project": "proj",
+    assert client.describe() == {"provider": "gemini", "model": "gemini-x", "route": "agent-platform", "project": "proj",
                                  "location": "us-central1"}
 
 

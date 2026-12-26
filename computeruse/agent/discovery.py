@@ -1,7 +1,7 @@
 """Model discovery: which model ids can *this* deployment actually call?
 
 Listing endpoints say what exists; only a request says what a project may use.
-Probed 2026-10: the Vertex publisher catalogue lists twelve Claude models, yet
+Probed 2026-10: the Agent Platform publisher catalogue lists twelve Claude models, yet
 one project served exactly two of them (`claude-opus-5-5` and
 `claude-sonnet-4-5` — the latter not even in the catalogue any more), the
 `claude-fable-*` entries answered 403 (data-sharing opt-in) and everything else
@@ -40,17 +40,17 @@ from typing import Any
 
 import httpx
 
-from computeruse.agent.vertex import (
+from computeruse.agent.agent_platform import (
     ANTHROPIC_VERSION,
     AdcTokenSource,
     TokenSource,
+    api_host,
     error_message,
-    vertex_host,
 )
 
 log = logging.getLogger("computeruse.discovery")
 
-VERTEX_CATALOG = "https://aiplatform.googleapis.com/v1beta1/publishers/{publisher}/models"
+AGENT_PLATFORM_CATALOG = "https://aiplatform.googleapis.com/v1beta1/publishers/{publisher}/models"
 GEMINI_LIST = "https://generativelanguage.googleapis.com/v1beta/models"
 ANTHROPIC_LIST = "https://api.anthropic.com/v1/models"
 ANTHROPIC_MESSAGES = "https://api.anthropic.com/v1/messages"
@@ -71,14 +71,14 @@ _GEMINI_TIER_RANK = (("carbon", 0), ("neon", 1), ("helium", 2), ("hydrogen", 3),
 @dataclass
 class DiscoveredModel:
     id: str
-    provider: str  # anthropic | vertex | gemini | antigravity
+    provider: str  # anthropic | agent-platform | gemini | antigravity
     label: str
     available: bool
     reason: str
     verified: bool = False  # confirmed by a live request
-    source: str = "listed"  # vertex-catalog | gemini-api | anthropic-api | antigravity | suggested | configured
-    project: str | None = None  # vertex routes: the project that serves it
-    route: str | None = None  # gemini: api_key | vertex
+    source: str = "listed"  # agent-platform-catalog | gemini-api | anthropic-api | antigravity | suggested | configured
+    project: str | None = None  # Agent Platform routes: the project that serves it
+    route: str | None = None  # gemini: api_key | agent-platform
     version: str = ""
     stage: str = ""
     probe_ms: float | None = None
@@ -240,13 +240,13 @@ class ModelDiscovery:
         errors: dict[str, str] = {}
         models: list[DiscoveredModel] = []
         jobs = []
-        if "vertex" in wanted and self.projects:
-            jobs.append(("vertex", self._vertex_claude(errors)))
+        if "agent-platform" in wanted and self.projects:
+            jobs.append(("agent-platform", self._agent_platform_claude(errors)))
         if "gemini" in wanted:
             if self.gemini_key:
                 jobs.append(("gemini", self._gemini_api(errors)))
             elif self.projects:
-                jobs.append(("gemini", self._gemini_vertex(errors)))
+                jobs.append(("gemini", self._gemini_agent_platform(errors)))
         if "anthropic" in wanted and self.anthropic_key:
             jobs.append(("anthropic", self._anthropic(errors)))
         if "antigravity" in wanted and self.antigravity is not None:
@@ -289,9 +289,9 @@ class ModelDiscovery:
                                        verified=True, source="antigravity", version=m.enum, order=m.order))
         return out
 
-    # -- Claude on Vertex ----------------------------------------------------------------
+    # -- Claude on Agent Platform ----------------------------------------------------------------
 
-    async def _vertex_catalog(self, publisher: str) -> list[dict[str, Any]]:
+    async def _agent_platform_catalog(self, publisher: str) -> list[dict[str, Any]]:
         headers = {**await self._bearer(), "x-goog-user-project": self.projects[0]}
         items: list[dict[str, Any]] = []
         token: str | None = None
@@ -299,7 +299,7 @@ class ModelDiscovery:
             params: dict[str, Any] = {"pageSize": 200, "listAllVersions": "false"}
             if token:
                 params["pageToken"] = token
-            resp = await self._http.get(VERTEX_CATALOG.format(publisher=publisher), headers=headers, params=params)
+            resp = await self._http.get(AGENT_PLATFORM_CATALOG.format(publisher=publisher), headers=headers, params=params)
             if resp.status_code != 200:
                 raise RuntimeError(f"publisher listing {resp.status_code}: {error_message(resp)[:160]}")
             data = resp.json()
@@ -324,16 +324,16 @@ class ModelDiscovery:
                                            reason="suggested", source="suggested")
         return out
 
-    async def _vertex_claude(self, errors: dict[str, str]) -> list[DiscoveredModel]:
+    async def _agent_platform_claude(self, errors: dict[str, str]) -> list[DiscoveredModel]:
         listed: dict[str, dict[str, Any]] = {}
         try:
-            for item in await self._vertex_catalog("anthropic"):
+            for item in await self._agent_platform_catalog("anthropic"):
                 mid = item.get("name", "").split("/")[-1]
-                listed[mid] = {"label": claude_label(mid), "source": "vertex-catalog",
+                listed[mid] = {"label": claude_label(mid), "source": "agent-platform-catalog",
                                "version": item.get("versionId", ""), "stage": item.get("launchStage", "")}
         except Exception as e:  # listing is best-effort; suggestions are still probed
-            errors["vertex"] = f"catalogue unavailable ({e}); probed suggested ids only"
-        templates = self._merge_candidates("vertex", listed, is_claude_text, claude_label)
+            errors["agent-platform"] = f"catalogue unavailable ({e}); probed suggested ids only"
+        templates = self._merge_candidates("agent-platform", listed, is_claude_text, claude_label)
         if not self.probe:
             for t in templates.values():
                 t.project = self.projects[0]
@@ -366,7 +366,7 @@ class ModelDiscovery:
                     reason = "; ".join(v[3] for v in verdicts)
             results.append(DiscoveredModel(id=mid, provider=tmpl.provider, label=tmpl.label, available=available,
                                            reason=reason, verified=verified, source=tmpl.source, project=project,
-                                           route="vertex" if tmpl.provider == "gemini" else None,
+                                           route="agent-platform" if tmpl.provider == "gemini" else None,
                                            version=tmpl.version, stage=tmpl.stage, probe_ms=ms))
         return results
 
@@ -381,7 +381,7 @@ class ModelDiscovery:
             return resp.status_code, "" if resp.status_code == 200 else error_message(resp), ms
 
     async def _probe_claude(self, model: str, project: str) -> tuple[int, str, float]:
-        url = (f"https://{vertex_host(self.location)}/v1/projects/{project}/locations/{self.location}"
+        url = (f"https://{api_host(self.location)}/v1/projects/{project}/locations/{self.location}"
                f"/publishers/anthropic/models/{model}:rawPredict")
         body = {"anthropic_version": ANTHROPIC_VERSION, "max_tokens": 1,
                 "messages": [{"role": "user", "content": "hi"}]}
@@ -392,26 +392,26 @@ class ModelDiscovery:
     _GEMINI_PROBE = {"contents": [{"role": "user", "parts": [{"text": "hi"}]}],
                      "generationConfig": {"maxOutputTokens": 1}}
 
-    async def _probe_gemini_vertex(self, model: str, project: str) -> tuple[int, str, float]:
-        url = (f"https://{vertex_host(self.location)}/v1/projects/{project}/locations/{self.location}"
+    async def _probe_gemini_agent_platform(self, model: str, project: str) -> tuple[int, str, float]:
+        url = (f"https://{api_host(self.location)}/v1/projects/{project}/locations/{self.location}"
                f"/publishers/google/models/{model}:generateContent")
         return await self._post(url, await self._bearer(), self._GEMINI_PROBE)
 
-    async def _gemini_vertex(self, errors: dict[str, str]) -> list[DiscoveredModel]:
+    async def _gemini_agent_platform(self, errors: dict[str, str]) -> list[DiscoveredModel]:
         listed: dict[str, dict[str, Any]] = {}
         try:
-            for item in await self._vertex_catalog("google"):
+            for item in await self._agent_platform_catalog("google"):
                 mid = item.get("name", "").split("/")[-1]
-                listed[mid] = {"label": gemini_label(mid), "source": "vertex-catalog",
+                listed[mid] = {"label": gemini_label(mid), "source": "agent-platform-catalog",
                                "version": item.get("versionId", ""), "stage": item.get("launchStage", "")}
         except Exception as e:
             errors["gemini"] = f"catalogue unavailable ({e}); probed suggested ids only"
         templates = self._merge_candidates("gemini", listed, is_text_gemini)
         if not self.probe:
             for t in templates.values():
-                t.project, t.route, t.reason = self.projects[0], "vertex", f"{t.reason} (not verified)"
+                t.project, t.route, t.reason = self.projects[0], "agent-platform", f"{t.reason} (not verified)"
             return list(templates.values())
-        return await self._verify_across_projects(templates, self._probe_gemini_vertex)
+        return await self._verify_across_projects(templates, self._probe_gemini_agent_platform)
 
     async def _gemini_api(self, errors: dict[str, str]) -> list[DiscoveredModel]:
         headers = {"x-goog-api-key": self.gemini_key or ""}
