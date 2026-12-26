@@ -134,7 +134,7 @@ export function SessionsPage({ id }: { id?: string }) {
                 demos={meta.data.demos}
                 aside={
                   <button type="button" className="craft-btn-compact btn sm" id="btn-manual-session" onClick={() => void startManual()} disabled={!canManual || manualBusy} title={manualTitle}>
-                    {manualBusy ? "Starting…" : "Sign in to websites yourself"}
+                    {manualBusy ? "Starting…" : "Open a browser to sign in"}
                   </button>
                 }
               />
@@ -153,6 +153,6 @@ export function SessionsPage({ id }: { id?: string }) {
 function rowState(s: Session): string {
   if (s.eval_passed === true) return "Verified";
   if (s.eval_passed === false) return "Not verified";
-  if (!s.terminal) return s.status === "awaiting_approval" ? "Needs your OK" : statusLabel[s.status];
+  if (!s.terminal) return s.status === "awaiting_approval" ? "Needs approval" : statusLabel[s.status];
   return s.outcome === "completed" || !s.outcome ? statusLabel[s.status] : outcomeLabel[s.outcome];
 }

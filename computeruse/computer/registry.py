@@ -132,24 +132,24 @@ class BackendRegistry:
             log.warning("cannot list Android phones: %s", e)
             return []
         return [BackendInfo(id=f"android:{p.serial}", label=f"{p.name} (Android)", available=p.problem is None, reason=p.problem,
-                            isolated=False, description="The screen of this phone, through adb.") for p in phones]
+                            isolated=False, description="Live screen, through adb.") for p in phones]
 
     async def _probe(self, m: Machine) -> list[BackendInfo]:
         if m.kind == "terminal":
             return [BackendInfo(id=f"terminal:{m.key}", label=f"{m.name} (terminal)", available=True, isolated=False,
-                                description=f"A shell on {m.options['ssh']}, over SSH.")]
+                                description=f"SSH shell on {m.options['ssh']}.")]
         if m.kind == "agentd":
             node = self._agentd(m)
             reason = await node.check()
             await node.stop()
             return [BackendInfo(id=f"terminal:{m.key}", label=f"{m.name} (terminal)", available=reason is None, reason=reason,
-                                isolated=False, description="A shell on another machine, through agentd.")]
+                                isolated=False, description="Remote shell, through agentd.")]
         if m.kind == "mac":
             mac = self._mac(m)
             health = await mac.health()
             await mac.stop()
             return [BackendInfo(id=f"mac:{m.key}", label=f"{m.name} (Mac)", available=health.ok, isolated=False,
-                                reason=None if health.ok else health.detail, description="The live desktop of this Mac.")]
+                                reason=None if health.ok else health.detail, description="Live desktop, through GhostMacAgent.")]
         try:
             vms = await self._proxmox(m).vms()
         except ComputerError as e:
@@ -157,7 +157,7 @@ class BackendRegistry:
                                 isolated=False, description="Virtual machines on Proxmox.")]
         return [BackendInfo(id=f"vm:{m.key}/{v.vmid}", label=f"{v.name} (VM {v.vmid} on {v.node})", available=v.running,
                             reason=None if v.running else "turned off", isolated=False,
-                            description="The screen of this virtual machine.") for v in vms]
+                            description="VM console, through the Proxmox API.") for v in vms]
 
     @staticmethod
     def _mac(m: Machine) -> GhostMacComputer:
@@ -190,40 +190,40 @@ class BackendRegistry:
             BackendInfo(
                 id="browser",
                 label="Browser",
-                description="Chrome on the server, separate from everyone's desktop. It can stay signed in to websites.",
+                description="Chrome on this host, on its own virtual display (Xvfb). A persistent profile keeps logins.",
                 available=bool(chrome and xvfb),
-                reason=None if (chrome and xvfb) else f"{'Chrome' if not chrome else 'Xvfb'} is not installed on the server",
+                reason=None if (chrome and xvfb) else f"{'Chrome' if not chrome else 'Xvfb'} was not found on this host",
                 options={"size": s.browser_size, "chrome": chrome, "profile": self.browser_profile.status(),
                          "security_key": security_key_forwarding()},
             ),
             BackendInfo(
                 id="desktop",
-                label="The server's desktop",
-                description="The live screen of the machine this server runs on, with its open windows.",
+                label="This host's desktop",
+                description="The live GNOME session of the machine that runs computeruse. Not isolated.",
                 available=gnome_ok,
-                reason=None if gnome_ok else f"This server has no GNOME desktop to use ({gnome_reason})",
+                reason=None if gnome_ok else f"No GNOME session on this host ({gnome_reason})",
                 isolated=False,
             ),
             BackendInfo(
                 id="simulated",
-                label="Practice desktop",
-                description="A small pretend computer for demos and tests. Nothing on it is real.",
+                label="Simulated desktop",
+                description="An in-memory desktop for demos and tests, with no OS behind it.",
                 available=True,
             ),
             BackendInfo(
                 id="remote",
-                label="Remote machine",
-                description="A machine that runs computeruse daemon.",
+                label="Remote daemon",
+                description="A machine running `computeruse daemon`.",
                 available=bool(s.remote_daemon_url),
-                reason=None if s.remote_daemon_url else "Set COMPUTERUSE_REMOTE_DAEMON_URL on the server to use one",
+                reason=None if s.remote_daemon_url else "COMPUTERUSE_REMOTE_DAEMON_URL is not set",
                 options={"url": s.remote_daemon_url},
             ),
             BackendInfo(
                 id="docker",
                 label="Docker sandbox",
-                description="A throwaway Linux desktop with a browser. Nothing survives the task.",
+                description="A disposable Linux container with a browser, removed after the session.",
                 available=bool(docker),
-                reason=None if docker else "Docker is not installed on the server",
+                reason=None if docker else "Docker was not found on this host",
             ),
             *self._machine_infos,
         ]

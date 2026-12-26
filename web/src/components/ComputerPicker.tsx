@@ -33,16 +33,16 @@ export function ComputerPicker({ value, onChange, backends, all, ...rest }: {
     value: b.id,
     label: b.label,
     icon: computerIcon(b.id),
-    detail: b.available || all ? (all ? undefined : b.description) : (b.reason ?? "Not available"),
+    detail: b.available || all ? (all ? undefined : b.description) : (b.reason ?? "Unavailable"),
     disabled: !all && !b.available,
   });
   const usable = backends.filter((b) => all || b.available);
   const groups: PickerGroup[] = [
     { items: all ? [{ value: ALL, label: "All computers" }] : [] },
     { label: "Your machines", items: usable.filter((b) => b.id.includes(":")).map(item) },
-    { label: "On the server", items: usable.filter((b) => !b.id.includes(":")).map(item) },
-    { label: "Not available right now", items: all ? [] : backends.filter((b) => !b.available).map(item) },
+    { label: "On this host", items: usable.filter((b) => !b.id.includes(":")).map(item) },
+    { label: "Unavailable", items: all ? [] : backends.filter((b) => !b.available).map(item) },
   ];
-  if (value && !backends.some((b) => b.id === value)) groups[3].items.unshift({ value, label: value, detail: "Not set up on this server any more", icon: computerIcon(value), disabled: true });
+  if (value && !backends.some((b) => b.id === value)) groups[3].items.unshift({ value, label: value, detail: "No longer in machines.toml", icon: computerIcon(value), disabled: true });
   return <Picker value={value} onChange={onChange} groups={groups} {...rest} />;
 }

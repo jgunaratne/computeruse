@@ -101,7 +101,7 @@ function rowState(t: Thread, computer: string): string {
     case "running":
       return `Working on ${computer}…`;
     case "awaiting_approval":
-      return "Needs your OK";
+      return "Needs approval";
     case "paused":
       return "Paused";
     default:
@@ -151,7 +151,7 @@ function Composer({ onSend, placeholder, disabled, children, autoFocus }: { onSe
 
 const NoModel = () => (
   <div className="notice bad">
-    No AI model is connected, so the agent can't work yet. Set <code>GEMINI_API_KEY</code> (or another provider's key) on the server and restart it.
+    No model provider is configured. Set <code>GEMINI_API_KEY</code> (or another provider's key) in <code>.env</code> and restart the server.
   </div>
 );
 
@@ -187,9 +187,9 @@ function NewChat({ config, backends, onCreated }: { config: Config; backends: Ba
     <div className="ws-start">
       <div className="ws-start-box">
         <h1>What should the agent do?</h1>
-        <p className="muted">Pick a computer and describe the task. You can watch the screen, send more messages while it works, and take over at any time.</p>
+        <p className="muted">Choose a computer and describe the task. You get its live screen, can send instructions while it runs, and can take control at any time.</p>
         {!config.models_available && <NoModel />}
-        <Composer onSend={start} placeholder="For example: check which updates are waiting and tell me what they change" disabled={!config.models_available} autoFocus>
+        <Composer onSend={start} placeholder="For example: list the pending apt updates and flag any that restart a service" disabled={!config.models_available} autoFocus>
           <ComputerPicker id="chat-computer" label="Computer" className="sm-select" value={computer} onChange={setComputer} backends={backends} />
           <ModelSelect compact allowCustom={false} value={model} onChange={setModel} models={live.models} discovery={live.discovery} id="chat-model" />
         </Composer>
@@ -274,7 +274,7 @@ function ChatView({ id, config, backends, onChanged }: { id: string; config: Con
             className={classNames("craft-btn-compact btn sm ghost", showMemory && "is-active toggled")}
             onClick={() => setShowMemory((v) => !v)}
             aria-expanded={showMemory}
-            title="What the agent keeps in mind in this chat"
+            title="Notes the agent gets with every message in this chat"
             id="btn-memory"
           >
             Memory{thread.memory.length ? ` · ${thread.memory.length}` : ""}
@@ -354,7 +354,7 @@ function Memory({ thread, onChange }: { thread: ThreadDetail; onChange: (t: Thre
   const run = (p: Promise<Thread>) => p.then(onChange).catch((e) => toast(errorText(e), "bad"));
   return (
     <div className="chats-memory">
-      <p className="small muted">The agent keeps these in mind for every message in this chat. Other chats can't see them.</p>
+      <p className="small muted">Sent to the model with every message in this chat. Not shared with other chats.</p>
       {thread.memory.map((n) => (
         <div key={n.id} className="chats-note">
           <span>{n.text}</span>
@@ -371,9 +371,9 @@ function Memory({ thread, onChange }: { thread: ThreadDetail; onChange: (t: Thre
           if (text.trim()) void run(api.addNote(thread.id, text.trim())).then(() => setText(""));
         }}
       >
-        <input className="input" value={text} onChange={(e) => setText(e.target.value)} maxLength={300} placeholder="Something to remember, e.g. backups are on the NAS" aria-label="New memory" id="input-note" />
+        <input className="input" value={text} onChange={(e) => setText(e.target.value)} maxLength={300} placeholder="Add a note, e.g. backups are on nas01:/volume1" aria-label="New note" id="input-note" />
         <button type="submit" className="craft-btn craft-btn-secondary btn" disabled={!text.trim()}>
-          Remember
+          Add
         </button>
       </form>
     </div>
@@ -413,7 +413,7 @@ function Exchange({ session, timeline, loading, onOpen }: { session: Session; ti
               </summary>
               {timeline ? <Activity timeline={timeline} skip={finalText} /> : <Spinner />}
               <Link to={`/sessions/${session.id}`} className="small">
-                Open the full recording
+                Open the session recording
               </Link>
             </details>
             {finalText && <Markdown text={finalText} className="msg-body" />}
@@ -494,7 +494,7 @@ function StepLine({ step }: { step: Step }) {
       <span className="craft-icon craft-icon-sm chats-mark" data-craft-icon={!ex ? "clock" : ex.ok ? "check" : "x"} aria-hidden="true" />
       <span>
         {step.description}
-        {denied ? <span className="dim"> · not allowed</span> : ex && !ex.ok && <span className="bad"> · {ex.error ?? "failed"}</span>}
+        {denied ? <span className="dim"> · denied</span> : ex && !ex.ok && <span className="bad"> · {ex.error ?? "failed"}</span>}
       </span>
     </div>
   );

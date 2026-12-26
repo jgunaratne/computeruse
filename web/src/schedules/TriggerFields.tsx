@@ -34,7 +34,7 @@ export function TriggerFields({ draft, setDraft }: { draft: ScheduleDraft; setDr
 
         {trigger.frequency === "hourly" ? (
           <label className="field">
-            <span className="label craft-pro-colon">Minute mark</span>
+            <span className="label craft-pro-colon">Minute</span>
             <select
               className="select"
               value={trigger.minute_of_hour}
@@ -130,7 +130,7 @@ export function TriggerFields({ draft, setDraft }: { draft: ScheduleDraft; setDr
       )}
 
       <label className="field">
-        <span className="label craft-pro-colon">Tracking condition (optional)</span>
+        <span className="label craft-pro-colon">Condition (optional)</span>
         <input
           className="input"
           type="text"

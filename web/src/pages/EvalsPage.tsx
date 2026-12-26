@@ -15,7 +15,7 @@ export function EvalsPage({ runId }: { runId?: string }) {
       <div className="page-head">
         <div>
           <h1>Evals</h1>
-          <p className="sub">Reproducible task suites with programmatic verifiers. Every eval session is a normal session you can open and replay.</p>
+          <p className="sub">Task suites with programmatic checks. Each run creates normal sessions that you can open and replay.</p>
         </div>
       </div>
       {runId ? (

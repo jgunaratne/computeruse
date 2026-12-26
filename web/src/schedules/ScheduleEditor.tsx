@@ -46,7 +46,7 @@ export function ScheduleEditor({
 
       <form className="schedule-pane-body" onSubmit={onSave}>
         <label className="field">
-          <span className="label craft-pro-colon">Name your schedule</span>
+          <span className="label craft-pro-colon">Name</span>
           <input
             className="input"
             type="text"
@@ -58,7 +58,7 @@ export function ScheduleEditor({
         </label>
 
         <div className="field">
-          <span className="label craft-pro-colon">Target action</span>
+          <span className="label craft-pro-colon">Runs</span>
           <div className="craft-tab-strip btn-group schedule-target-seg" role="tablist">
             {(["antigravity_chat", "session", "flow"] as const).map((tk) => (
               <button
@@ -78,7 +78,7 @@ export function ScheduleEditor({
         {draft.target_kind === "session" && (
           <div className="grid-2">
             <label className="field">
-              <span className="label craft-pro-colon">Computer backend</span>
+              <span className="label craft-pro-colon">Computer</span>
               <select
                 className="select"
                 value={draft.backend}
@@ -86,19 +86,19 @@ export function ScheduleEditor({
               >
                 {backends.map((b) => (
                   <option key={b.id} value={b.id}>
-                    {b.label} {!b.available ? "(offline)" : ""}
+                    {b.label} {!b.available ? "(unavailable)" : ""}
                   </option>
                 ))}
               </select>
             </label>
             <label className="field">
-              <span className="label craft-pro-colon">Reference script (optional)</span>
+              <span className="label craft-pro-colon">Script (optional)</span>
               <select
                 className="select"
                 value={draft.demo_task}
                 onChange={(e) => setDraft({ ...draft, demo_task: e.target.value })}
               >
-                <option value="">Live model execution</option>
+                <option value="">None (use the model)</option>
                 <option value="simulated-basics/calc_multiply">SimOS · Calculator (12 × 7)</option>
                 <option value="simulated-basics/notes_type_save">SimOS · Notes checklist</option>
               </select>
@@ -108,7 +108,7 @@ export function ScheduleEditor({
 
         {draft.target_kind === "flow" && (
           <label className="field">
-            <span className="label craft-pro-colon">Multi-agent flow</span>
+            <span className="label craft-pro-colon">Agent flow</span>
             <select
               className="select"
               value={draft.flow_id}

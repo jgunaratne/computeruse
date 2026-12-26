@@ -22,7 +22,7 @@ export const TimelineView = memo(function TimelineView({ timeline, selected, onS
   if (!timeline.items.length && !timeline.ended) {
     return (
       <div className="timeline">
-        <div className="empty">Booting the computer…</div>
+        <div className="empty">Starting the computer…</div>
       </div>
     );
   }
@@ -121,7 +121,7 @@ function StepRow({ step, selected, onSelect }: { step: Step; selected: boolean; 
             <code>{JSON.stringify(step.action)}</code>
             {step.guardrail && (
               <>
-                <b>Safety rule</b>
+                <b>Guardrail</b>
                 <span>
                   {step.guardrail.decision} · {step.guardrail.rule}: {step.guardrail.reason}
                 </span>
@@ -129,7 +129,7 @@ function StepRow({ step, selected, onSelect }: { step: Step; selected: boolean; 
             )}
             {step.approval && (
               <>
-                <b>Your answer</b>
+                <b>Approval</b>
                 <span>
                   {step.approval.reason} → {step.approval.approved === null ? "pending" : step.approval.approved ? "approved" : "rejected"}
                 </span>

@@ -57,3 +57,19 @@ Numbered, append-only. Context / Decision / Consequences. Read before re-decidin
 **Decision.** `Picker` (`web/src/components/Picker.tsx`) composes the kit's `.craft-menu` for computers, models, demos and sessions. It follows the ARIA select-only combobox pattern: focus stays on the button, with arrows, Home/End, type-ahead, Enter and Esc. The menu uses the Popover API, so no scrolling panel clips it. Short, plain lists stay native.
 
 **Consequences.** No new dependency. `make ui-check` covers opening, reasons and the keyboard.
+
+## 8. Subtle gradients, from tokens only
+
+**Context.** The console read as large flat areas of near-identical grey. The kit's surfaces are flat, and its colours may not be changed.
+
+**Decision.** `styles/base.css` defines a few background tokens (`--cu-bar-bg`, `--cu-panel-bg`, `--cu-card-bg`, `--cu-canvas-bg`, `--cu-primary-bg`, `--cu-selected-bg`), each a gradient from a theme colour mixed with 3 to 20% of its text or accent colour to that plain theme colour. Project classes use them; kit classes are not restyled. Classic sets them to the plain colours.
+
+**Consequences.** No colour literals. A new surface picks one of these tokens instead of writing a gradient of its own. Text contrast is checked by the kit's probes.
+
+## 9. Wording for people who run their own machines
+
+**Context.** The console had been written for someone who knows no technical terms, which hid useful facts from the people who use it: they know operating systems, basic Linux, SSH and VMs.
+
+**Decision.** Use the ordinary technical word when there is one (host, VM, SSH shell, persistent profile, cookies, step limit), name the setting or file to change (`.env`, `machines.toml`), and say plainly when something is not isolated. Keep internal terms (harness, backend, operator) out, and keep sentences short.
+
+**Consequences.** Error messages say which variable or program is missing. The iPhone app follows the same rule.

@@ -145,9 +145,9 @@ export function ModelSelect({
       title={
         discovery.status === "off"
           ? "Looking for models is turned off on the server"
-          : "Look for models again"
+          : "Refresh the model list"
       }
-      aria-label="Look for models again"
+      aria-label="Refresh the model list"
     >
       {refreshing ? (
         <span className="spinner" aria-hidden />

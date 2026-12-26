@@ -8,7 +8,7 @@ const LEVELS: Record<PermissionLevel, string> = {
   deny: "Never allow",
 };
 
-/** What the agent may do by itself, per kind of operation. `onUpdate` saves and says what changed. */
+/** Agent permissions by itself, per kind of operation. `onUpdate` saves and says what changed. */
 export function Permissions({
   settings,
   onUpdate,
@@ -26,9 +26,9 @@ export function Permissions({
     <section className="schedule-section" aria-label="Tool permissions and sample prompts">
       <div className="schedule-section-head">
         <div>
-          <h2>What the agent may do</h2>
+          <h2>Agent permissions</h2>
           <p className="small dim" style={{ margin: "2px 0 0" }}>
-            Choose what it does by itself, what it asks about first, and what it never does. Or try a sample prompt with the assistant.
+            Per operation: allow, ask for approval, or deny.
           </p>
         </div>
         <button type="button" className="craft-btn-compact btn sm ghost" onClick={() => onUpdate({ reset: true }, "Reset all operation permissions to defaults")}>

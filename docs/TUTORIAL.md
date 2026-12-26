@@ -32,7 +32,7 @@ uv run computeruse serve
 
 Open <http://127.0.0.1:8787>.
 
-**No key yet?** Choose **Sessions > Play a demo**, pick one, and press the button. A demo follows a fixed script, so it needs no model.
+**No key yet?** Choose **Sessions > Scripted demo**, pick one, and press the button. It follows a fixed script, so it needs no model.
 
 ## 2. Ask for something
 
@@ -61,21 +61,21 @@ it something worth keeping, and you can add or remove notes yourself. Other chat
 | **Browser** | Anything on the web. It can stay signed in to websites |
 | **Your Mac, your VMs, an Android phone** | Apps that only run there |
 | **A terminal** | Looking after servers. Exact text instead of pictures, so faster and cheaper |
-| **Practice desktop** | Trying things out. Nothing on it is real |
+| **Simulated desktop** | Trying things out. There is no OS behind it |
 
 Computers that can't be used right now are at the bottom, with the reason. To add your own machines, copy
 `machines.example.toml` to `machines.toml` and fill it in: [REMOTE.md](REMOTE.md) goes through each kind.
 
 ## 4. Approve risky steps
 
-The agent stops and asks before steps such as running a command as administrator, deleting files or typing a password.
+The agent stops and asks before steps such as running a command as root, deleting files or typing a password.
 
-![The agent asks before running a command with administrator rights](images/approval.webp)
+![The agent asks before running a command as root](images/approval.webp)
 
-- **Allow once** lets it take this one step.
-- **Don't allow** makes it look for another way, or stop and explain.
+- **Approve once** lets it take this one step.
+- **Deny** makes it look for another way, or stop and explain.
 
-To change what it asks about, open **Schedules** and scroll to **What the agent may do**. For a server you care about, set
+To change what it asks about, open **Schedules** and scroll to **Agent permissions**. For a server you care about, set
 `approve = "all"` on its terminal in `machines.toml`, and it asks before every command.
 
 This catches mistakes. It is not a wall: give the agent only accounts and machines you would let an assistant use.
@@ -93,7 +93,7 @@ Some things are yours to do, such as signing in.
 
 What you type is not saved. The recording only says how much you typed.
 
-To sign in before any task, choose **Sessions > New task > Sign in to websites yourself**. The browser stays signed in for later tasks.
+To sign in before any task, choose **Sessions > New task > Open a browser to sign in**. The browser stays signed in for later tasks.
 
 ## 6. Check what it did
 
@@ -191,7 +191,7 @@ tasks with such checks, which is the way to compare two models or to try a chang
 
 | You see | Do this |
 |---|---|
-| A computer is under *Not available right now* | Read the reason beside it, then run `uv run computeruse doctor` |
+| A computer is under *Unavailable* | Read the reason beside it, then run `uv run computeruse doctor` |
 | No model to choose | Add a key to `.env` and restart, or press the refresh icon beside the model |
 | It repeats itself | It notices and tries something else, then stops. Send a message with a hint |
 | It stopped at the step limit | Start it again with a higher limit under **Options** |

@@ -161,7 +161,7 @@ export function SessionPage({ id, computers }: { id: string; computers: Map<stri
           <div className="meta">
             <span>{fmtDuration(elapsedMs)}</span>
             <span>{plural(session.turns, "model turn")}</span>
-            {profile && <span title={profile.note + (profile.source ? ` (copy of ${profile.source})` : "")}>{profile.persistent ? "Logins are kept" : "Logins aren't kept"}</span>}
+            {profile && <span title={profile.note + (profile.source ? ` (copy of ${profile.source})` : "")}>{profile.persistent ? "Persistent profile" : "Ephemeral profile"}</span>}
             {session.live_view_url && (
               <a href={session.live_view_url} target="_blank" rel="noreferrer">
                 Open live view ↗

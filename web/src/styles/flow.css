@@ -16,7 +16,7 @@
   align-items: center;
   gap: 8px;
   padding: 8px 14px;
-  background: var(--cu-chrome);
+  background: var(--cu-bar-bg);
   border-bottom: 1px solid var(--cu-line);
 }
 [data-craft-bevel="true"] .flow-toolbar {
@@ -93,7 +93,7 @@
   gap: 14px;
   padding: 12px 10px 24px;
   overflow-y: auto;
-  background: var(--cu-card);
+  background: var(--cu-card-bg);
   border-right: 1px solid var(--cu-line);
 }
 .flow-palette h3 {

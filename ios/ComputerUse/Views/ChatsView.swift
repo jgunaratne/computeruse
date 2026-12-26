@@ -95,7 +95,7 @@ struct ChatsView: View {
     private func state(of chat: Chat) -> some View {
         let computer = names[chat.backend] ?? chat.backend
         switch chat.status {
-        case .awaitingApproval: StatusLabel(status: .awaitingApproval, text: "Needs your OK")
+        case .awaitingApproval: StatusLabel(status: .awaitingApproval, text: "Needs approval")
         case .created, .starting, .running: StatusLabel(status: .running, text: "Working on \(computer)")
         case .paused: StatusLabel(status: .paused, text: "Paused")
         default:
@@ -156,7 +156,7 @@ struct NewChatView: View {
                             ForEach(options.computers) { Text($0.label).tag($0.id) }
                         }
                         if options.models.isEmpty {
-                            Text("This server has no AI model set up, so the agent can't work yet. Add an API key on the server.")
+                            Text("No model provider is configured on this server. Set an API key in its .env and restart it.")
                                 .foregroundStyle(.red)
                         } else {
                             Picker("Model", selection: $modelID) {
@@ -165,7 +165,7 @@ struct NewChatView: View {
                         }
                     } footer: {
                         if options.computers.first(where: { $0.id == backend })?.isolated == false {
-                            Text("This is a real machine. The agent asks before risky steps, and you can stop it or take over at any time.")
+                            Text("Not isolated: actions run on the live system. Risky actions need your approval, and you can take control at any time.")
                         }
                     }
                     if !unreachable.isEmpty {

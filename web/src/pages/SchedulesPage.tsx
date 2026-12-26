@@ -179,7 +179,7 @@ export function SchedulesPage({ scheduleId }: { scheduleId?: string }) {
           <div>
             <h1>Schedules</h1>
             <p className="sub">
-              Automate Antigravity prompts, recurring computer-use checks, and multi-agent flows on a schedule.
+              Recurring sessions, prompts and agent flows, run by the server.
             </p>
           </div>
           <div className="row wrap">
@@ -222,7 +222,7 @@ export function SchedulesPage({ scheduleId }: { scheduleId?: string }) {
           </div>
           <span className="grow" />
           <span className="small dim">
-            Background scheduler active · {counts.active} {counts.active === 1 ? "routine" : "routines"} armed
+            Scheduler running · {counts.active} active
           </span>
         </div>
 
@@ -240,7 +240,7 @@ export function SchedulesPage({ scheduleId }: { scheduleId?: string }) {
                 : `No ${statusFilter} schedules`}
             </strong>
             <p className="muted small">
-              Create a recurring Antigravity prompt, browser smoke test, or multi-agent verification flow using the bar above or a starter template below.
+              Add one with the bar above, or start from a template below.
             </p>
             <div>
               <button type="button" className="craft-btn-compact btn sm" onClick={() => openEditor(newDraft())}>

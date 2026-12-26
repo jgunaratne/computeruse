@@ -49,7 +49,7 @@ uv run computeruse doctor                 # which computers are usable here?
 uv run computeruse serve                  # http://127.0.0.1:8787
 ```
 
-Open the console, choose **Sessions → Play a demo → Wikipedia article**
+Open the console, choose **Sessions → Scripted demo → Wikipedia article**
 and press *Play demo*: a real Chrome boots on a private display, navigates, and the
 verifier checks the tab title — no API key needed.
 
@@ -267,10 +267,21 @@ uses a different action vocabulary and is not wired up.
 > may run at a time, extra key chords are blocked (`alt+F4`, `super+l`, …), and
 > you can pause / take over at any moment — but review the task before you run it.
 
+### Controlling the Linux machine it runs on
+
+| | Use |
+|---|---|
+| A GNOME desktop (X11 or Wayland) | **This host's desktop**. Start the server from a terminal inside that desktop session, as the same user |
+| Another X11 desktop (XFCE, KDE, MATE) | Run `computeruse daemon --driver x11 --display :0 --port 7799` in the session, set `COMPUTERUSE_REMOTE_DAEMON_URL=http://127.0.0.1:7799` for the server, and choose **Remote daemon** |
+| A shell only | Add a `[terminal.NAME]` entry with `ssh = "user@localhost"` to `machines.toml` |
+
+The systemd unit in `deploy/` runs as its own user, outside any desktop session, so it can use the shell, `browser` and remote
+machines but not the desktop. None of the three is isolated: in a VM, take a snapshot first.
+
 ## Taking control
 
 Press **Take control** on any live session (or hold it from the start with
-**Sign in to websites yourself** on the New task form). The agent is paused at
+**Open a browser to sign in** on the New task form). The agent is paused at
 its next checkpoint and the screen in the console becomes the computer's input
 surface: your mouse moves, clicks, drags and wheel, and your keyboard, are
 forwarded over the session websocket as ordinary computer actions, with the
@@ -368,8 +379,8 @@ and `POST /api/flow-runs/{id}/cancel`.
 ## Persistent browser profile (cookies, logins, SSO)
 
 The `browser` computer runs Chrome on a profile that survives sessions, so an
-operator signs in to an internal system **once** — ideally through *Sign in to websites
-yourself* — and every later session, agent-driven or not, is already
+operator signs in to an internal system **once** — ideally through *Open a browser to
+sign in* — and every later session, agent-driven or not, is already
 logged in.
 
 * Location: `COMPUTERUSE_CHROME_PROFILE_DIR` (default `<data-dir>/chrome-profile`,
@@ -382,7 +393,7 @@ logged in.
   the same directory is detected the same way and never killed.
 * Sessions close Chrome through DevTools (`Browser.close`) rather than by
   signal, so logins made in the final seconds of a session are flushed to disk.
-* `backend_options: {"profile": "ephemeral"}` (or **Options > Browser**
+* `backend_options: {"profile": "ephemeral"}` (or **Options > Browser profile**
   in the form) gives a session a fresh, discarded profile. Evals always use
   ephemeral profiles; `COMPUTERUSE_CHROME_PROFILE_MODE=ephemeral` makes it the
   default for everything.
@@ -419,7 +430,7 @@ forwarded to a machine that does:
   provider. The form and `computeruse doctor` ("security keys") tell you which
   case you are in.
 
-The flow: **Sign in to websites yourself** → in Chrome, open the internal site →
+The flow: **Open a browser to sign in** → in Chrome, open the internal site →
 complete the SSO login (password, then key touch or code) → **Hand back to the agent** or
 **Stop**. Later sessions reuse the cookies until they expire (hours to a day
 for most SSO cookies — the agent will land on the login page again when that

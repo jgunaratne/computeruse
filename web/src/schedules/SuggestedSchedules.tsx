@@ -15,7 +15,7 @@ export function SuggestedSchedules({
     <section className="schedule-section">
       <div className="schedule-section-head">
         <h2>Suggested</h2>
-        <span className="small dim">One-click routines for Antigravity, simulated desktop checks, and agent flows</span>
+        <span className="small dim">Templates you can add as they are or edit first</span>
       </div>
       <div className="schedule-suggested-grid">
         {suggested.map((s) => (

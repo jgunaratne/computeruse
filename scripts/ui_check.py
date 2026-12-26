@@ -185,7 +185,7 @@ async def checks(page: Page, base: str, out: Path, check) -> None:
           "picker: computers that can't be used say why")
     await shot("picker")
     await page.js("document.querySelector('#backend').focus()")
-    for key in ("p", "Enter"):
+    for key in ("s", "Enter"):
         for kind in ("keyDown", "keyUp"):
             await page.call("Input.dispatchKeyEvent", type=kind, key=key, code=key, text=key if len(key) == 1 and kind == "keyDown" else "")
     await asyncio.sleep(0.2)

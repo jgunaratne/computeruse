@@ -1064,7 +1064,7 @@ the chat's `Activity`) is memoised and is not drawn again for it.
   computer picker that groups your machines, the server's computers and the
   unavailable ones with their reasons; under Options the browser-profile picker with the shared profile's
   status, budgets, allowed domains, start paused, auto-approve), a
-  **Sign in to websites yourself** action (paused browser session on the
+  **Open a browser to sign in** action (paused browser session on the
   persistent profile, opened with `?control=1` so the operator lands directly
   in control) and a live list driven by the global WebSocket, which stays beside the open session.
 * **Session page** — the core surface:

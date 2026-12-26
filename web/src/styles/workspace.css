@@ -98,7 +98,7 @@
   height: calc(100vh - var(--topbar-h));
   display: grid;
   grid-template: minmax(0, 1fr) / var(--list-w, 200px) minmax(0, 1fr) var(--side-w, 340px);
-  background: var(--craft-canvas);
+  background: var(--cu-canvas-bg);
 }
 .ws {
   position: relative;
@@ -155,7 +155,7 @@
   height: var(--craft-optionsbar-height);
   padding: 0 8px 0 12px;
   border-bottom: 1px solid var(--cu-line);
-  background: var(--cu-chrome);
+  background: var(--cu-bar-bg);
 }
 .ws-heading {
   flex: 1;
@@ -166,7 +166,7 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  background: var(--cu-chrome);
+  background: var(--cu-panel-bg);
 }
 .ws-list {
   border-right: 1px solid var(--cu-line);
@@ -188,7 +188,7 @@
   border-bottom: 0;
 }
 .ws-rows .chat-recent-row.current {
-  background: var(--craft-row-selected);
+  background: var(--cu-selected-bg);
 }
 .ws-rows .chat-recent-open {
   padding: 8px 4px 8px 12px;
@@ -351,7 +351,7 @@
   overflow-y: auto;
   padding: 10px 14px;
   border-bottom: 1px solid var(--cu-line);
-  background: var(--cu-card);
+  background: var(--cu-card-bg);
 }
 .chats-memory p {
   margin: 0;
@@ -424,13 +424,13 @@
 }
 /* Only the next step carries colour. */
 .ws-go {
-  background: var(--craft-primary-bg);
+  background: var(--cu-primary-bg);
   border-color: transparent;
   color: var(--craft-primary-text);
 }
 @media (hover: hover) and (pointer: fine) {
   .ws-go:hover {
-    background: var(--craft-primary-bg);
+    background: var(--cu-primary-bg);
     filter: brightness(1.09);
   }
 }

@@ -2,6 +2,7 @@
 
 /* Cards compose with .craft-panel in JSX; keep layout padding and horizontal table overflow clean. */
 .card {
+  background: var(--cu-card-bg);
   min-width: 0;
   max-width: 100%;
   overflow-x: auto;
@@ -70,6 +71,10 @@
 }
 
 /* ---------- buttons & tabs ---------- */
+
+.btn.primary:not(:disabled) {
+  background: var(--cu-primary-bg);
+}
 
 /* Every button in JSX carries .craft-btn, .craft-btn-compact, .craft-icon-btn, or .craft-tab.
    Project .btn helpers only supply link reset, semantic text accents, and keyboard badge chrome. */

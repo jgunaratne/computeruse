@@ -189,7 +189,7 @@ _RISKY_COMMANDS = [(re.compile(p, re.I), why) for p, why in (
     (r"\b(?:zpool|zfs)\s+(?!list|status|get|iostat|history|version)\w|\b(?:lv|vg|pv)(?:remove|reduce|create|extend|resize)\b",
      "changes storage pools or volumes"),
     (r"\b(?:apt|apt-get|dnf|yum|brew|pacman|snap)\s+(?:\S+\s+)*(?:remove|purge|autoremove|uninstall|erase|-R\w*)\b", "removes software"),
-    (r"\b(?:sudo|su|doas)\b", "runs with administrator rights"),
+    (r"\b(?:sudo|su|doas)\b", "runs with root"),
     (r"\|\s*(?:\S*/)?(?:ba|z|da|k)?sh\b", "runs a downloaded or generated script"),
     (r"\b(?:chmod|chown|chgrp)\s+(?:\S+\s+)*-\w*R", "changes permissions on many files"),
     (r"\b(?:iptables|nft|ufw|pfctl)\b", "changes the firewall"),

@@ -54,16 +54,16 @@ export function Controls({ session, timeline, control, controlPending, sendInput
     <div className="controls">
       {control && !controlPending && (
         <div className="control-hint" id="control-hint">
-          Click the screen, then use your mouse and keyboard. Paste works too. <span className="kbd">⌘</span> is sent as <span className="kbd">ctrl</span>. Hold{" "}
-          <span className="kbd">esc</span> to hand back. What you type is not saved.
+          Click the screen to capture mouse and keyboard. Paste works. <span className="kbd">⌘</span> is sent as <span className="kbd">ctrl</span>. Hold{" "}
+          <span className="kbd">esc</span> to hand back. Keystrokes are not logged.
         </div>
       )}
       {(control || paused) && (
         <div className="manual-pad">
           <input
             className="input sm-input"
-            placeholder="Type text on the computer"
-            title="Press Enter to send. The text itself is not saved"
+            placeholder="Type text"
+            title="Press Enter to send. The text is not logged"
             value={typeText}
             onChange={(e) => setTypeText(e.target.value)}
             onKeyDown={(e) => {
@@ -77,7 +77,7 @@ export function Controls({ session, timeline, control, controlPending, sendInput
           />
           <input
             className="input sm-input"
-            placeholder="Press a key: ctrl+l"
+            placeholder="Key chord: ctrl+l"
             title="Press Enter to send"
             value={keyText}
             onChange={(e) => setKeyText(e.target.value)}
@@ -106,7 +106,7 @@ export function Controls({ session, timeline, control, controlPending, sendInput
       >
         <input
           className="input"
-          placeholder="Tell the agent something…"
+          placeholder="Send an instruction to the agent…"
           value={text}
           onChange={(e) => setText(e.target.value)}
           id="input-instruct"
@@ -132,15 +132,15 @@ export function Approval({ sessionId, approval }: { sessionId: string; approval:
   };
   return (
     <div className="approval" role="alert">
-      <div className="title">The agent needs your OK</div>
+      <div className="title">Approval required</div>
       <div className="chats-ask">{approval.reason}</div>
       <div className="small muted">Next step: {approval.description}</div>
       <div className="row">
         <button type="button" className="craft-btn craft-btn-primary btn primary" disabled={busy} onClick={() => answer("approve")}>
-          Allow once
+          Approve once
         </button>
         <button type="button" className="craft-btn craft-btn-secondary btn" disabled={busy} onClick={() => answer("reject")}>
-          Don't allow
+          Deny
         </button>
       </div>
     </div>

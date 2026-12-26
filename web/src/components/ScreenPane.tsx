@@ -109,7 +109,7 @@ export function ScreenPane({ session, stream, timeline, computer, model, moment,
           <>
             {status === "paused" && button("Step", "step", { title: "Let the agent do one step, then pause again" })}
             {status === "paused" && button("Resume", "resume", { tone: "go" })}
-            {button("Take control", "take_control", { disabled: !ready, title: "Use this computer yourself. The agent waits, and is told what you did" })}
+            {button("Take control", "take_control", { disabled: !ready, title: "Pause the agent and drive the computer with your own mouse and keyboard" })}
             {status === "running" && button("Pause", "pause")}
           </>
         )}

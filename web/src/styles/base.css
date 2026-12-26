@@ -17,6 +17,15 @@
   --cu-line: var(--craft-separator);
   --cu-line-strong: var(--craft-field-border);
 
+  /* Light from above: each surface is a touch brighter (darker in light themes) at its top edge. Made from the
+     theme's own text colour, and kept small enough that text contrast does not change noticeably. */
+  --cu-bar-bg: linear-gradient(180deg, color-mix(in srgb, var(--craft-text) 6%, var(--craft-chrome)), var(--craft-chrome));
+  --cu-panel-bg: linear-gradient(180deg, color-mix(in srgb, var(--craft-text) 3%, var(--craft-chrome)), var(--craft-chrome) 320px);
+  --cu-card-bg: linear-gradient(180deg, color-mix(in srgb, var(--craft-text) 4%, var(--craft-card)), var(--craft-card) 180px);
+  --cu-canvas-bg: radial-gradient(120% 90% at 50% 0%, color-mix(in srgb, var(--craft-accent) 7%, var(--craft-canvas)), var(--craft-canvas) 70%);
+  --cu-primary-bg: linear-gradient(180deg, color-mix(in srgb, var(--craft-primary-text) 11%, var(--craft-primary-bg)), var(--craft-primary-bg));
+  --cu-selected-bg: linear-gradient(90deg, color-mix(in srgb, var(--craft-accent) 20%, var(--craft-row-selected)), var(--craft-row-selected) 70%);
+
   /* Text hierarchy: readable secondary copy uses --craft-text-dim (AA >= 4.5:1 across dark & light
      themes); --craft-text-faint is reserved strictly for placeholders and decorative separators. */
   --cu-text: var(--craft-text);
@@ -92,6 +101,13 @@
 [data-craft-bevel="true"] {
   --cu-accent-text: var(--craft-accent);
   --cu-info: var(--craft-accent);
+  /* Classic is flat by nature: its depth comes from bevels. */
+  --cu-bar-bg: var(--craft-chrome);
+  --cu-panel-bg: var(--craft-chrome);
+  --cu-card-bg: var(--craft-card);
+  --cu-canvas-bg: var(--craft-canvas);
+  --cu-primary-bg: var(--craft-primary-bg);
+  --cu-selected-bg: var(--craft-row-selected);
 }
 
 html,

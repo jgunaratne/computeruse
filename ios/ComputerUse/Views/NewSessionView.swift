@@ -113,7 +113,7 @@ struct NewSessionView: View {
                 ForEach(options.computers) { Text($0.label).tag($0.id) }
             }
             if options.models.isEmpty {
-                Text("This server has no AI model set up, so it can't run your own tasks yet. Add an API key on the server, or try a demo.")
+                Text("No model provider is configured on this server. Set an API key in its .env and restart it, or run a demo.")
                     .foregroundStyle(.secondary)
             } else {
                 Picker("Model", selection: $modelID) {
@@ -122,7 +122,7 @@ struct NewSessionView: View {
             }
         } footer: {
             if options.computers.first(where: { $0.id == backend })?.isolated == false {
-                Text("Careful: this is the real desktop of that machine, with its open windows and files.")
+                Text("Not isolated: actions run on the live system, with its files and open sessions.")
             }
         }
         Section {
@@ -137,7 +137,7 @@ struct NewSessionView: View {
         } header: {
             Text("Optional")
         } footer: {
-            Text("A step is one click, key press or scroll. To limit sites, separate them with commas: example.com, wikipedia.org.")
+            Text("A step is one action: a click, key press or scroll. Separate allowed domains with commas: example.com, wikipedia.org.")
         }
     }
 
@@ -149,7 +149,7 @@ struct NewSessionView: View {
             .pickerStyle(.navigationLink)
             if let demo { Text(demo.instruction).foregroundStyle(.secondary) }
         } footer: {
-            Text("Plays a prepared task on the computer so you can see how it works. It uses no AI model and costs nothing.")
+            Text("Runs a fixed script of actions. No model, no API cost.")
         }
     }
 

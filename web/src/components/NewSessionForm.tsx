@@ -119,15 +119,15 @@ export function NewSessionForm({ backends, config, demos, aside }: { backends: B
         <h1>New task</h1>
         <span className="grow" />
         <div className="craft-tab-strip btn-group" role="tablist" aria-label="What to start">
-          {tab("model", "Ask the agent", "Describe a task for the AI agent")}
-          {tab("scripted", "Play a demo", "Watch a prepared task. It needs no AI model and costs nothing")}
-          {tab("replay", "Replay", "Do again exactly what the agent did in an earlier session")}
+          {tab("model", "Run a task", "The model works on a task you describe")}
+          {tab("scripted", "Scripted demo", "Runs a fixed script of actions. No model, no API cost")}
+          {tab("replay", "Replay", "Repeats the recorded actions of an earlier session")}
         </div>
       </div>
 
       {mode === "model" && !config.models_available && (
         <div className="notice">
-          No AI model is connected, so the agent can't work yet. Set <code>GEMINI_API_KEY</code> (or another provider's key) on the server and restart it, or play a demo.
+          No model provider is configured. Set <code>GEMINI_API_KEY</code> (or another provider's key) in <code>.env</code> and restart the server, or run a scripted demo.
         </div>
       )}
 
@@ -163,12 +163,12 @@ export function NewSessionForm({ backends, config, demos, aside }: { backends: B
             disabled={!earlier?.length}
             groups={[{ items: (earlier ?? []).map((s) => ({ value: s.id, label: s.task, detail: `${plural(s.steps, "step")} · ${fmtRelative(s.created_at)}` })) }]}
           />
-          <span className="small dim">The same actions run again, even if the screen looks different now.</span>
+          <span className="small dim">Replays the recorded actions as they were. It does not adapt if the screen has changed.</span>
         </div>
       )}
 
       {mode === "model" && (
-        <textarea id="task" className="textarea" aria-label="Task" placeholder="What should the agent do? For example: find out when Python was first released" value={task} onChange={(e) => setTask(e.target.value)} autoFocus required />
+        <textarea id="task" className="textarea" aria-label="Task" placeholder="Describe the task and what counts as done. For example: find the latest Debian stable release and its kernel version" value={task} onChange={(e) => setTask(e.target.value)} autoFocus required />
       )}
 
       <div className="form-grid">
@@ -176,7 +176,7 @@ export function NewSessionForm({ backends, config, demos, aside }: { backends: B
           <label htmlFor="backend" className="craft-pro-colon">
             Computer
           </label>
-          <ComputerPicker id="backend" value={backend} onChange={setPicked} backends={backends} disabled={mode === "scripted"} title={mode === "scripted" ? "Each demo is made for one computer" : undefined} />
+          <ComputerPicker id="backend" value={backend} onChange={setPicked} backends={backends} disabled={mode === "scripted"} title={mode === "scripted" ? "Set by the demo" : undefined} />
         </div>
         {mode === "model" && (
           <ModelSelect value={model} onChange={setModel} models={live.models} discovery={live.discovery} onRefresh={() => void live.refresh()} refreshing={live.refreshing} error={live.error} />
@@ -184,47 +184,47 @@ export function NewSessionForm({ backends, config, demos, aside }: { backends: B
       </div>
 
       {selectedBackend && !selectedBackend.isolated && (
-        <div className="notice">This is a real machine, with real files and open windows. The agent asks before risky steps, and you can pause it or take over at any time.</div>
+        <div className="notice">Not isolated: actions run on the live system, with its files and open sessions. Risky actions need your approval, and you can pause or take control at any time.</div>
       )}
       {profile === "persistent" && profileStatus?.in_use && (
-        <div className="notice">Another task is using the signed-in browser. This one gets a copy: it is signed in too, but anything new you sign in to won't be kept.</div>
+        <div className="notice">Another session has the persistent profile locked. This one runs on a copy: existing logins work, new ones are not saved.</div>
       )}
 
       <details className="task-options">
         <summary>Options</summary>
         <div className="stack">
           <div className="form-grid">
-            {number("max-steps", "Stop after (steps)", maxSteps, setMaxSteps, config.defaults.max_steps, { min: 1, max: MAX_STEPS_CAP, title: "A step is one click, key press or scroll. You can raise this while the task runs" })}
-            {number("max-duration", "Stop after (minutes)", maxDuration, setMaxDuration, Math.round(config.defaults.max_duration_s / 60), { min: 1 })}
-            {number("max-cost", "Spend at most ($)", maxCost, setMaxCost, config.defaults.max_cost_usd, { min: 0, step: "0.1" })}
+            {number("max-steps", "Step limit", maxSteps, setMaxSteps, config.defaults.max_steps, { min: 1, max: MAX_STEPS_CAP, title: "One step is one action: a click, key press, scroll or text input. Can be raised while the session runs" })}
+            {number("max-duration", "Time limit (minutes)", maxDuration, setMaxDuration, Math.round(config.defaults.max_duration_s / 60), { min: 1 })}
+            {number("max-cost", "Cost limit ($)", maxCost, setMaxCost, config.defaults.max_cost_usd, { min: 0, step: "0.1" })}
           </div>
           <div className="field">
             <label htmlFor="allowed" className="craft-pro-colon">
-              Allowed websites
+              Allowed domains
             </label>
-            <input id="allowed" className="input" placeholder="Any, or list them: example.com, wikipedia.org" value={allowed} onChange={(e) => setAllowed(e.target.value)} />
+            <input id="allowed" className="input" placeholder="Any, or a list: example.com, wikipedia.org" value={allowed} onChange={(e) => setAllowed(e.target.value)} />
           </div>
           {backend === "browser" && (
             <div className="field" id="profile-field">
               <label htmlFor="profile-mode" className="craft-pro-colon">
-                Browser
+                Browser profile
               </label>
               <select id="profile-mode" className="select" value={profile} onChange={(e) => setProfile(e.target.value as "persistent" | "ephemeral")}>
-                <option value="persistent">Stay signed in to websites between tasks</option>
-                <option value="ephemeral">Start fresh, and forget everything afterwards</option>
+                <option value="persistent">Persistent: keep cookies and logins</option>
+                <option value="ephemeral">Ephemeral: clean profile, deleted afterwards</option>
               </select>
               {securityKey && !securityKey.available && profile === "persistent" && (
                 <span className="small dim" id="security-key-hint" title={securityKey.detail}>
-                  Security keys don't work here. Sign in with a one-time code instead.
+                  FIDO2 security keys are not forwarded to this browser. Use a one-time code instead.
                 </span>
               )}
             </div>
           )}
           <CheckToggle checked={startPaused} onChange={setStartPaused}>
-            Start paused, so I can go step by step
+            Start paused, to step through the actions
           </CheckToggle>
           <CheckToggle checked={autoApprove} onChange={setAutoApprove}>
-            Don't ask me before risky steps
+            Auto-approve risky actions
           </CheckToggle>
         </div>
       </details>

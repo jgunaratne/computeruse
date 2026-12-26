@@ -20,7 +20,7 @@
   flex-direction: column;
   gap: 4px;
   padding: 14px 12px;
-  background: var(--cu-chrome);
+  background: var(--cu-panel-bg);
   border-right: 1px solid var(--cu-line);
   overflow-y: auto;
 }
@@ -40,7 +40,7 @@
   width: 26px;
   height: 26px;
   border-radius: var(--craft-radius);
-  background: var(--craft-primary-bg);
+  background: var(--cu-primary-bg);
   color: var(--craft-primary-text);
   display: grid;
   place-items: center;
@@ -321,7 +321,7 @@
   min-height: var(--craft-optionsbar-height);
   padding: 6px 16px;
   border-bottom: 1px solid var(--cu-line);
-  background: var(--cu-chrome);
+  background: var(--cu-bar-bg);
   display: flex;
   flex-wrap: wrap; /* the action drops under the title when there is no room beside it */
   align-items: center;

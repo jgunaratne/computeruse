@@ -243,7 +243,7 @@ export function ScreenView(p: ScreenViewProps) {
   const banner = p.control ? (
     <div className="control-banner on" role="status">
       <span className="dot" />
-      {focused ? "You're in control" : "You're in control — click the screen to type"}
+      {focused ? "You have control" : "You have control. Click the screen to capture the keyboard"}
       <span className="sep">·</span>
       hold <kbd>Esc</kbd> to hand back
     </div>

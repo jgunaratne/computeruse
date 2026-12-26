@@ -26,7 +26,7 @@ export function MetricsPage() {
       <div className="page-head">
         <div>
           <h1>Metrics</h1>
-          <p className="sub">Task success, where sessions fail, how often the harness has to intervene, and what it costs.</p>
+          <p className="sub">Success rate, failure causes, latency, guardrail activity and cost.</p>
         </div>
         <div className="row wrap">
           <CheckToggle checked={includeEvals} onChange={setIncludeEvals} className="small">
@@ -60,7 +60,7 @@ export function MetricsPage() {
             <Stat label="Median steps (success)" value={d.median_steps_success == null ? "–" : String(d.median_steps_success)} hint={`all sessions: ${d.median_steps_all ?? "–"}`} />
             <Stat label="Model latency p50 / p95" value={`${fmtMs(d.p50_model_latency_ms)} / ${fmtMs(d.p95_model_latency_ms)}`} hint={`${d.model_calls} calls · ${d.model_retries} retries`} />
             <Stat label="Action latency p50 / p95" value={`${fmtMs(d.p50_action_latency_ms)} / ${fmtMs(d.p95_action_latency_ms)}`} hint={`${d.actions} actions · ${fmtPct(d.action_error_rate, 1)} errored`} />
-            <Stat label="Harness interventions" value={String(Object.values(d.guardrail_interventions).reduce((a, b) => a + b, 0) + d.stuck_nudges)} hint={`${d.stuck_nudges} stuck nudges · ${d.approvals.requested} approvals (${d.approvals.rejected} rejected)`} />
+            <Stat label="Interventions" value={String(Object.values(d.guardrail_interventions).reduce((a, b) => a + b, 0) + d.stuck_nudges)} hint={`${d.stuck_nudges} stuck nudges · ${d.approvals.requested} approvals (${d.approvals.rejected} rejected)`} />
             <Stat label="Cost" value={fmtCost(d.total_cost_usd)} hint={`mean ${fmtCost(d.mean_cost_usd)} per session`} />
             <Stat label="Active now" value={String(d.sessions_active)} hint={`${d.sessions_total} sessions in window`} />
           </div>
@@ -114,7 +114,7 @@ export function MetricsPage() {
           <div className="craft-panel card">
             <div className="card-head">
               <h2>Success by tag</h2>
-              <span className="small dim">lowest first — where to focus</span>
+              <span className="small dim">lowest first</span>
             </div>
             <div className="card-body">
               <BucketTable buckets={d.by_tag} sort />
