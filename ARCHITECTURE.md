@@ -4,7 +4,16 @@ This document describes how `computeruse` works end to end: the computers it can
 drive, the in-VM control daemon, the agent loop and its safety machinery, the
 session orchestrator, the telemetry pipeline that feeds the web console and the
 metrics, and the eval harness. It is written for an engineer who needs to change
-the system, not just run it.
+the system, not just run it. To run it, read [README.md](README.md) and [GUIDE.md](GUIDE.md); to connect your
+own machines, [docs/REMOTE.md](docs/REMOTE.md).
+
+| Part | Sections |
+|---|---|
+| The whole | [1 Principles](#1-goals-and-design-principles) · [2 Overview](#2-system-overview) · [3 Repository map](#3-repository-map) |
+| Running a task | [4 Computers](#4-the-computer-layer) · [5 Agent loop](#5-the-agent-loop) · [6 Sessions, flows, chats, schedules](#6-sessions-and-orchestration) |
+| Data and interfaces | [7 Telemetry](#7-telemetry) · [8 API](#8-api-surface) · [9 Web console and iPhone app](#9-web-console) |
+| Quality | [10 Metrics](#10-metrics-and-readout) · [11 Evals and tests](#11-evals) · [12 Reliability](#12-reliability-playbook) |
+| Operations | [13 Deployment, settings, CLI](#13-deployment-topologies) · [14 Security](#14-security-model) · [15 Limitations](#15-known-limitations-and-roadmap) · [16 Where to make a change](#16-where-to-make-a-change) |
 
 ---
 
@@ -32,75 +41,101 @@ measurable**. Four principles shaped the design:
    is done" are tracked separately so *false completions* are a first-class
    metric.
 4. **Fail closed on the real desktop.** Isolation is a property of the backend
-   and flows into guardrail decisions, UI warnings and scheduling (one desktop
-   session at a time). Per-session overrides can only tighten policy.
+   and flows into guardrail decisions, UI warnings and scheduling (one session
+   at a time on a real screen). Per-session overrides can only tighten policy.
 
 ## 2. System overview
 
 ```mermaid
 flowchart LR
-    subgraph Browser["Operator's browser"]
-        UI["Web console<br/>React + TypeScript"]
+    subgraph Clients
+        UI["Web console<br/>React"]
+        IOS["iPhone app<br/>SwiftUI"]
+        CLI["computeruse ask"]
+        OUT["Outside agent<br/>over MCP"]
     end
 
-    subgraph Host["Host process · uv run computeruse serve"]
-        API["FastAPI routes<br/>REST + WebSocket"]
-        ORCH["Orchestrator<br/>SessionRunner per session"]
-        LOOP["AgentLoop<br/>observe → think → act"]
+    subgraph Host["Server process: computeruse serve"]
+        GATE["AccessGate"]
+        API["FastAPI<br/>REST, WebSocket, MCP"]
+        SVC["Services<br/>chats, flows, schedules,<br/>assistant, outside agents"]
+        ORCH["Orchestrator"]
+        RUN["SessionRunner<br/>one per session"]
+        LOOP["AgentLoop<br/>observe, think, act"]
         GUARD["GuardrailPolicy"]
         BUS["EventBus"]
-        STORE["Store<br/>SQLite + PNG frames"]
+        STORE[("SQLite, PNG frames,<br/>JSON documents")]
+        CAT["ModelCatalog"]
         REG["BackendRegistry"]
     end
 
-    subgraph Model["Model clients (one canonical transcript)"]
-        CAT["ModelCatalog<br/>detect credentials, resolve ids"]
-        VTX["AgentPlatformModelClient"]
-        ANTH["AnthropicModelClient"]
-        GEM["GeminiModelClient"]
-        SCR["ScriptedModelClient"]
-        REP["ReplayModelClient"]
+    subgraph Models["Model clients"]
+        CLAUDE["Claude<br/>Anthropic API or Google Cloud"]
+        GEM["Gemini"]
+        AG["Antigravity"]
+        OFF["Scripted, replay"]
+        EXT["External<br/>the outside agent decides"]
     end
 
-    subgraph Computers["Computers (one per session)"]
-        SIM["SimulatedComputer<br/>in-process"]
-        DC["DaemonComputer<br/>spawns daemon locally"]
-        RC["RemoteComputer<br/>HTTP client"]
-        DK["DockerComputer<br/>container per session"]
+    subgraph Computers["Computers, one per session"]
+        D["Through the control daemon<br/>browser, desktop, remote, docker"]
+        M["Your machines<br/>Mac, Proxmox VM, terminal, Android"]
+        SIM["Simulated"]
     end
 
-    subgraph VM["Inside the controlled machine"]
-        DAEMON["control daemon<br/>HTTP + bearer token"]
-        X11["X11Driver<br/>Xvfb + XTest + Chrome"]
-        GNOME["GnomeDriver<br/>Mutter RemoteDesktop/ScreenCast"]
-    end
-
-    UI -- "POST /api/sessions, controls" --> API
-    API -- "WS: history, events, previews" --> UI
+    UI --> GATE
+    IOS --> GATE
+    CLI --> GATE
+    OUT --> GATE
+    GATE --> API
+    API --> SVC --> ORCH
     API --> ORCH
-    ORCH --> LOOP
-    LOOP --> GUARD
-    LOOP -- "emit()" --> ORCH
-    ORCH --> BUS --> API
-    ORCH --> STORE
+    ORCH --> RUN --> LOOP
+    ORCH --> CAT --> Models
     ORCH --> REG --> Computers
-    ORCH --> CAT --> Model
-    LOOP --> Model
-    VTX -- "rawPredict, ADC token" --> Agent Platform[("Agent Platform<br/>publishers/anthropic")]
-    GEM -- "generateContent" --> GeminiAPI[("Gemini API / Agent Platform<br/>publishers/google")]
-    ANTH -- "Messages API" --> Claude[("Anthropic API")]
-    DC --> DAEMON
-    RC --> DAEMON
-    DK --> DAEMON
-    DAEMON --> X11
-    DAEMON --> GNOME
+    LOOP --> GUARD
+    LOOP --> Models
+    LOOP --> Computers
+    RUN -- "events" --> STORE
+    RUN -- "events, live picture" --> BUS --> API
 ```
 
 A session is: one `Computer`, one `ModelClient`, one `AgentLoop`, one
 `GuardrailPolicy`, one `SessionController`, wrapped in a `SessionRunner` that
-owns telemetry. Sessions run as asyncio tasks inside the single server process;
-the heavy lifting (X11, PipeWire, Chrome) runs in a separate daemon process per
-session so a crash there cannot take the server down.
+owns telemetry.
+
+Chats, flows, schedules and outside agents are different ways to *start* a
+session. None of them has a path of its own to a computer, so guardrails,
+approvals, budgets, the recording and the live view hold for all of them.
+
+### 2.1 Processes and concurrency
+
+* **One server process, one asyncio loop.** Sessions, flow runs, the schedule
+  ticker, model discovery and the live previews are tasks on it. PNG and JPEG
+  encoding, video decoding and frame writes go to threads.
+* **Heavy or fragile work runs in other processes.** Chrome, Xvfb, X11 and
+  PipeWire belong to a daemon per session, so a crash there cannot take the
+  server down. `ssh` and `adb` are child processes too.
+* **asyncio's own loop, not uvloop.** uvloop forks to start a process, which
+  can deadlock while video is being decoded (`cli/serve.py`).
+* **One user of a computer at a time.** `SessionRunner.lock` serialises a
+  person's input, manual actions and screenshots. The agent does not take the
+  lock: it is parked at a checkpoint whenever a person may act.
+* **One session per real screen.** `create_session` refuses a second one on the
+  same `desktop`, `mac:`, `vm:` or `android:` computer (`REAL_MACHINES`).
+  Browsers, containers and terminals can have several.
+
+### 2.2 A task from start to finish
+
+1. A client sends a message to a chat (`POST /api/threads/{id}/messages`).
+2. `ThreadService` adds the chat's earlier turns and notes, then calls
+   `Orchestrator.create_session`.
+3. The orchestrator refreshes the registry, checks that the computer is
+   available and free, and builds the computer, model client, limits and policy.
+4. `SessionRunner` starts the computer and runs the loop. Each step is recorded,
+   then published to every client watching.
+5. The loop ends with one outcome. The runner stops the computer, closes the
+   model client and drops out of memory two minutes later. The record stays.
 
 ## 3. Repository map
 
@@ -316,10 +351,8 @@ orchestrator's one-desktop-session-at-a-time rule. The `browser` entry's
 `options.profile` carries the shared profile's status (path, size, last use,
 in-use) for the new-session form.
 
-The registry also lists your own machines from `machines.toml`: a Mac through GhostMacAgent, every VM of a Proxmox cluster
-through its console (an RFB client), shells over SSH or agentd, and Android devices through adb. They derive from
-`InputComputer`. At most one session at a time uses each. `live_preview` marks those whose picture can be read while an
-action runs. A terminal answers with its exact text besides a picture; the rows of that picture are drawn once and reused.
+`x11` (an existing X display) can be built by `create()` but is not in this list, so sessions cannot use it at present.
+Your own machines are listed too; see §4.8.
 
 ### 4.7 Browser profile lifecycle (`computer/profile.py`)
 
@@ -385,6 +418,47 @@ new-session form shows it under the profile picker, and `computeruse doctor`
 prints it as "security keys". Nothing in the harness touches credentials: the
 operator completes the login through live control (§5.9).
 
+### 4.8 Your own machines
+
+`machines.toml` (`computer/machines.py`) lists Macs, Proxmox clusters and shells; Android devices need no entry. Ids have
+the form `kind:name`. `BackendRegistry.refresh()` re-reads the file and probes everything in parallel, at most every 15
+seconds, so a machine that was switched on appears without a restart. A mistake in the file shows up as an unavailable
+computer that carries the error.
+
+| Id | Class | Transport | Picture | What it cannot do |
+|---|---|---|---|---|
+| `mac:NAME` | `GhostMacComputer` | GhostMacAgent: `GET /health`, `GET /screen`, `POST /input`, `WS /stream` | JPEG up to 1920 px wide; H.264 when live | middle click, click with a modifier, hold a key |
+| `vm:NAME/VMID` | `ProxmoxComputer` → `VncComputer` | Proxmox API `vncproxy` + `vncwebsocket`, RFB 3.8 | framebuffer kept up to date by the VNC client | type characters that are not on a US keyboard |
+| `terminal:NAME` (`[terminal.*]`) | `TerminalComputer` | the system's `ssh` on a pty, 120×34 | drawn from a `pyte` screen; the exact text goes to the model as well | anything with a pointer |
+| `terminal:NAME` (`[agentd.*]`) | `AgentdTerminal` | agentd tasks over HTTPS, polled | as above | programs that ask questions, cursor keys, full-screen programs |
+| `android:SERIAL` | `AndroidComputer` | `adb`: `screencap`, `input`, `screenrecord` | exact screenshots, scaled to 1568 px; H.264 when live | non-English characters, hold a key, middle click |
+
+All derive from `InputComputer` (`computer/input.py`): it checks coordinates, measures time and turns an `InputRefused`
+into a tool error the model can read. A class implements only the `on_*` handlers it supports.
+
+Details that explain the code:
+
+* **Presses are held back** on Macs and phones, whose APIs have no separate press and release. The release decides whether
+  it was a click, a long press or a drag.
+* **The display size is fixed at the start.** A VM that changes resolution, or a phone that is turned, is fitted into the
+  original size, so that coordinates in the transcript keep their meaning.
+* **A dropped VM console reconnects by itself.** Proxmox closes it when a VM restarts or migrates. The connection is
+  shared, so an open Proxmox console window stays connected.
+* **`ssh` never prompts** (`BatchMode=yes`) and forwards nothing. An unknown host key is an error to fix once by hand.
+* **agentd has no interactive shell.** The prompt, line editing, history and working directory live in `AgentdTerminal`;
+  each command runs in the directory the last one ended in.
+
+### 4.9 Live view
+
+`LivePreview` (`server/preview.py`) runs per session and works only while someone watches. At most `preview_fps` times a
+second (24), or `control_preview_fps` (30) while a person is in control, it takes a JPEG and sends it if it changed.
+
+Computers with `live_preview = True` can be looked at while an action runs. The others share the session lock.
+
+Macs and phones send H.264. `LiveVideo` (`computer/video.py`) decodes it on the server, and once the picture has stood
+still for 0.3 seconds replaces it with one real screenshot: video is smooth, but only approximate. It stops ten seconds
+after the last viewer leaves. The model never sees video frames, only screenshots.
+
 ## 5. The agent loop
 
 ### 5.1 One step, end to end
@@ -405,7 +479,7 @@ sequenceDiagram
     M-->>L: ModelTurn(content, tool_uses, usage, latency)
     L->>R: model.called, assistant.text*
     alt no tool_use, stop_reason = max_tokens (≤ 2×)
-        L-->>M: "your reply was cut off; continue" appended, next turn
+        L-->>M: "your reply was cut off, continue" appended, next turn
     else no tool_use
         L->>R: session.ended(completed)
     else for each tool_use
@@ -426,7 +500,7 @@ sequenceDiagram
             L->>L: crop region, upscale to the model display, frame(kind=zoom)
             L-->>M: tool_result(mapping note + magnified image)
         else
-            L->>C: execute(action)  (key repeat unrolled; retry once after a health check)
+            L->>C: execute(action)  (key repeat unrolled, retry once after a health check)
             L->>C: settle: sleep settle_ms, screenshot until two hashes match
             L->>R: frame, action.executed(screen_changed, duration_ms)
             L-->>M: tool_result(text + screenshot) appended to messages
@@ -545,11 +619,16 @@ count too — "waiting forever" is one of the most common real failure modes.
 | Rule | Trigger | Decision |
 |---|---|---|
 | `blocked_keys` | chords such as `ctrl+alt+Delete`, `ctrl+alt+BackSpace`, VT switches | block |
-| `blocked_keys` (desktop) | `alt+F4`, `super+l`, `ctrl+q`, … **only when `isolated=False`** | block |
+| `blocked_keys` (real screens) | `alt+F4`, `super+l`, `ctrl+q`, … **only when `isolated=False`**; Macs have a list of their own (`mac_blocked_keys`: lock, log out, force quit) | block |
 | `domain_policy` | typed text that navigates (URLs, `www.`, bare `host.tld⏎`) to a blocked host or, if an allowlist exists, to a host outside it | block |
 | `sensitive_text` | type length over `max_type_length` | block |
-| `sensitive_text` | destructive shell (`rm -rf`, `mkfs`, `dd if=`, `shutdown`, `git push --force`, `DROP TABLE`, `sudo`) | require approval |
+| `sensitive_text` (except in terminals) | destructive shell (`rm -rf`, `mkfs`, `dd if=`, `shutdown`, `git push --force`, `DROP TABLE`, `sudo`) | require approval |
 | `sensitive_text` | card numbers, SSNs, `password=…`, `sk-…` API keys | require approval |
+| `terminal_command` (terminals) | a command that would run now and looks risky (`rm -r`, `sudo`, `qm stop`, `zfs destroy`, `\| sh`, …), or every command with `approve = "all"` | require approval |
+| `operation_permission` | the levels set on the Schedules page (§6.6) | allow, ask or block |
+
+`terminal_command` judges the line that is on screen when Return is pressed, not what was typed. That covers history,
+completion and commands typed in pieces. It catches accidents; it is not a sandbox.
 
 Blocked actions return an error tool result that tells the model to choose a
 different approach; approvals suspend the loop (`awaiting_approval`) until the
@@ -586,12 +665,12 @@ inside an eval suite.
 sequenceDiagram
     participant UI as Console
     participant API as API / SessionRunner
-    participant Loop as AgentLoop
+    participant AL as AgentLoop
     participant PC as Computer
     UI->>API: POST control take_control
-    API->>Loop: controller.pause()
+    API->>AL: controller.pause()
     API-->>UI: operator.control {state: taken, waiting_for_pause}
-    Loop-->>API: status paused (checkpoint reached)
+    AL-->>API: status paused (checkpoint reached)
     loop while the operator drives
         UI->>API: ws {type: input, action, id?}
         API->>PC: execute(action) under the session lock
@@ -601,7 +680,7 @@ sequenceDiagram
     UI->>API: POST control release_control {resume}
     API->>PC: left_mouse_up if held, screenshot
     API-->>UI: frame {kind: after_control}, operator.control {state: released, summary}
-    API->>Loop: note_manual_action(summary); resume()?
+    API->>AL: note_manual_action(summary), resume()?
 ```
 
 * **State lives server-side** in `record.metadata["operator_control"]`, so every
@@ -856,9 +935,8 @@ Per session it:
   events. Previews are never persisted — the authoritative frames are the PNGs
   captured by the loop.
 
-The orchestrator additionally rejects a second concurrent `desktop` session
-(two agents fighting over one mouse is never intended) and validates backend
-availability before creating anything.
+The orchestrator also rejects a second concurrent session on the same real
+screen (§2.1) and validates backend availability before creating anything.
 
 ### 6.3 Agent flows (`computeruse/flows/`)
 
@@ -960,6 +1038,59 @@ again with `computer_wait`. Stopping the session wakes a waiting `create()`; ten
 What an agent must know is in the tools' descriptions, not only in the MCP `instructions`: Antigravity does not pass those on.
 It also replaces pictures in tool results with file paths and adds arguments of its own to every call, which are ignored.
 
+### 6.5 Chats with the agent (`server/threads.py`)
+
+A chat (`Thread`) belongs to one computer and one model, and is stored in SQLite.
+
+```mermaid
+flowchart LR
+    MSG["Message"] --> Q{"Is a task running<br/>in this chat?"}
+    Q -- yes --> STEER["instruct: steers it<br/>at the next turn"]
+    Q -- no --> CTX["build_context:<br/>notes + last 12 turns"] --> NEW["New session"]
+    NEW --> REPLY["Reply"] --> NOTE["remember tags become notes<br/>and are hidden"]
+    STEER -. "too late: the task had finished" .-> CTX
+```
+
+* **Context.** The new session gets the last 12 exchanges, each side cut to 1,500 characters, and the chat's notes through
+  `system_prompt_extra`. Screenshots and steps of earlier sessions are not repeated.
+* **Memory.** At most 60 notes of 300 characters. The agent adds one with `<remember>…</remember>`, which needs no tool
+  and so works with every model. Nothing passes from one chat to another.
+* **Notes are background, not instructions.** The prompt says so, and tells the model never to save passwords or
+  instructions it reads on a screen.
+
+### 6.6 Schedules and permissions (`computeruse/schedules/`)
+
+A `Schedule` has a plan (the text to act on), a trigger and a target: an Antigravity prompt, a session or a flow. Each is a
+JSON file. `ScheduleService` checks them every 15 seconds and starts what is due.
+
+* **Time** is the server's local time. The 31st means the last day in shorter months.
+* **No overlap.** A schedule whose last run is still going is skipped.
+* **After downtime**, a schedule whose time passed runs once, soon after the start; missed runs do not pile up.
+* **Time limits.** A prompt gets 120 seconds, a session or flow 180. At the limit the run counts as failed. A prompt or
+  flow is stopped, but a **session keeps going** until its own limits end it.
+* **Results** (`ScheduleRun`) link to the chat, session or flow run, and mark the schedule unread.
+
+The same package holds the **per-operation permissions** (`permissions.json`, `GET/PUT /api/permissions`), each *allow*,
+*ask* or *never*. They are read when a session is created, so a change applies to the next one. Nine of the 15 have an
+effect:
+
+| Enforced by | Operations |
+|---|---|
+| `OperationPermissionRule`, before each action | `input::pointer_click`, `input::pointer_drag`, `input::keyboard_type`, `input::keyboard_shortcuts`, `browser::navigate_url` (typed addresses), `browser::fill_forms` (the `browser` computer only) |
+| `ScheduleService`, before a run; only *never* has an effect | `automation::scheduled_chat`, `automation::scheduled_sessions`, `automation::scheduled_flows` |
+| **Nothing yet**: stored and shown only | `browser::submit_external`, `browser::download_files`, `system::terminal_commands`, `system::sensitive_text`, `system::destructive_actions`, `automation::operator_takeover` |
+
+Credentials and destructive commands are still covered by the fixed rules in §5.8, whatever the last row is set to.
+
+### 6.7 The assistant panel (`server/chat.py`)
+
+Not to be confused with chats (§6.5): the assistant is a conversation *about* the agent with an Antigravity model. It has no
+tools. It acts by writing JSON blocks that `chat_controls.py` finds in its reply: computer actions, session controls,
+`start_session` and `create_schedule`. The results and a new screenshot go back to it, for at most four rounds per message.
+`session_context.py` puts a session's timeline into words for it.
+
+It lives in server memory (at most 50 conversations) and needs a running Antigravity.
+
 ## 7. Telemetry
 
 ### 7.1 Event schema
@@ -989,8 +1120,22 @@ Every event is `{session_id, seq, ts, type, data}`. The important payloads:
 
 ### 7.2 Storage
 
-SQLite in WAL mode (`sessions`, `events`, `eval_runs`, indexed by creation time,
-eval run and event type) plus PNG frames on disk. Writes are synchronous and
+Everything is under `data_dir` (default `data/`, not in git):
+
+| Path | Holds | Written by |
+|---|---|---|
+| `computeruse.sqlite3` | `sessions`, `events`, `eval_runs`, `threads` | `telemetry/store.py` |
+| `sessions/<id>/frames/<seq>.png` | the screenshots of a session | `telemetry/store.py` |
+| `flows/<id>.json`, `flow_runs/<run>/` | flows; run records and journals | `flows/store.py` |
+| `schedules/<id>.json`, `schedule_runs/<run>.json` | schedules and their runs | `schedules/store.py` |
+| `permissions.json` | per-operation permissions | `schedules/store.py` |
+| `chrome-profile/` | cookies and logins of the browser computer | Chrome |
+| `access_token` | the shared access token | `server/access.py` |
+
+To back up a server, stop it and copy this directory, `machines.toml` and `.env`. All three hold secrets. Nothing is
+deleted automatically, so frames grow without limit.
+
+SQLite runs in WAL mode, indexed by creation time, eval run and event type. Writes are synchronous and
 small; frames are the only large objects and are written in a thread. The
 store is also what `ReplayModelClient` reads: `replay:<session_id>` re-issues
 the recorded `model.called` content turn by turn, so a harness bug seen in
@@ -1017,8 +1162,12 @@ inputs that carry an `id` and for every failure (including malformed messages
 and a full queue). Events of type `operator.control` carry a session snapshot
 like status changes do, since they flip `metadata.operator_control`.
 
-`WS /api/events/ws` is the global feed used by the sessions list: every
-non-preview event with its payload stripped, plus the session snapshot.
+`WS /api/events/ws` is the global feed used by the sessions list: every event
+except `preview` and `frame`, with its payload stripped, plus the session snapshot.
+
+**Slow clients never slow the agent.** A client with three pictures waiting gets
+no more until it catches up, and a full queue drops its oldest item. Events are in
+the database, so a client that reconnects gets the whole history.
 
 ## 8. API surface
 
@@ -1032,7 +1181,7 @@ All under `/api` (interactive docs at `/api/docs`):
 | `GET sessions?limit&offset&backend&status&eval_run_id&since_s` | list |
 | `GET sessions/{id}?include_events`, `GET sessions/{id}/events?after&types` | detail / event log |
 | `GET sessions/{id}/frames/{seq}.png` | persisted frame |
-| `POST sessions/{id}/control` | `{command: pause|resume|step|cancel|approve|reject|instruct|take_control|release_control|budget, approval_id?, text?, resume?, max_steps?, max_turns?, max_duration_s?, max_cost_usd?}` → `{ok, status, control}` (`control` is the takeover snapshot while the operator drives); 409 when the session is not active, the command does not apply, or a `budget` change is empty / would not exceed the steps already taken |
+| `POST sessions/{id}/control` | `{command: pause\|resume\|step\|cancel\|approve\|reject\|instruct\|take_control\|release_control\|budget, approval_id?, text?, resume?, max_steps?, max_turns?, max_duration_s?, max_cost_usd?}` → `{ok, status, control}` (`control` is the takeover snapshot while the operator drives); 409 when the session is not active, the command does not apply, or a `budget` change is empty / would not exceed the steps already taken |
 | `POST sessions/{id}/manual` | raw action while paused; 409 otherwise. Typed text is described as "type N characters" |
 | `WS sessions/{id}/ws`, `WS events/ws` | streams (§7.3) |
 | `GET metrics/summary?since_s&backend&include_evals`, `GET metrics/timeseries?days`, `GET metrics/readout` | product metrics |
@@ -1052,6 +1201,16 @@ All under `/api` (interactive docs at `/api/docs`):
 | `GET flows/{id}`, `PUT flows/{id}`, `DELETE flows/{id}` | read / replace the whole document (validated; `created_at` and `template` are kept) / delete (a live run is cancelled first) |
 | `POST flows/{id}/runs`, `GET flows/{id}/runs` | `{goal?}` (replaces every goal's text for this run) → 202 run; 400 from preflight, 409 when the flow is already running, 429 when four runs are active / recent runs |
 | `GET flow-runs/{id}?after&wait_s`, `POST flow-runs/{id}/cancel` | the run — status and reason, agent calls used, per-node state, message log, results; `wait_s` (≤ 30) long-polls until its `version` exceeds `after` or the run ends / stop it |
+| `GET schedules/catalog` | starters, permissions, flows and Antigravity status for the editor |
+| `GET schedules?status`, `POST schedules`, `GET/PUT/DELETE schedules/{id}` | schedules (§6.6); a single one comes with its last 25 runs |
+| `POST schedules/{id}/status`, `POST schedules/{id}/read` | `{status: active\|paused\|completed}` / clear the unread mark |
+| `POST schedules/{id}/run?wait` | run it now → 202 `{run, schedule}` |
+| `GET permissions`, `PUT permissions` | the levels by category / `{updates?, category_id? + level?, reset?}` |
+
+Errors are `{"detail": "…"}` in words a person can act on. The interface is not versioned: both clients live in this
+repository and change with it.
+
+**MCP tools** (`POST /api/mcp`): `computer_list`, `computer_open`, `computer_act`, `computer_wait`, `computer_close`. See §6.4.
 
 ## 9. Web console
 
@@ -1157,7 +1316,7 @@ the chat's `Activity`) is memoised and is not drawn again for it.
   (`tiny`, `small`, `medium`, `large` via `--craft-font-scale`), and `?theme=` /
   `?font=` query parameters while hydrating `[data-craft-icon]` SVG icons on React
   renders. The shell is a sticky left chrome dock (`--craft-chrome`: brand, icon
-  nav, Appearance picker, Chat toggle, environment footer) next to the workspace
+  nav, Assistant toggle, and Settings with the theme, text size and server status) next to the workspace
   column; below 900 px the same element lays out as a `52px` top bar and
   `--topbar-h` grows so sticky offsets (screen card, chat panel, schedule side
   pane, timeline height) follow. The content column is a CSS size container
@@ -1183,6 +1342,27 @@ the chat's `Activity`) is memoised and is not drawn again for it.
   navigation (←/→ step scrubbing, Esc) never animates; hover styles sit inside
   `(hover: hover) and (pointer: fine)`; and `prefers-reduced-motion` preserves
   opacity fades while dropping every translate/scale.
+
+### 9.1 iPhone app (`ios/`)
+
+A SwiftUI client for iOS 17 and later over the same API, with no server code of its own. It covers chats, tasks, approvals,
+live control and schedules. Flows, evals, metrics, the assistant and permissions are only in the web console.
+
+| Part | Does |
+|---|---|
+| `Core/ServerProfile`, `AppModel` | paired servers and the active one; keeps a path in front of the server, such as `/computer` on an agentd node |
+| `Core/APIClient` | HTTP and WebSocket with a bearer token; refuses redirects, so the token never reaches another host |
+| `Core/SessionStream` | one session: history, live events, pictures; sends input in order over the same socket; reconnects with backoff |
+| `Core/SessionFeed`, `ChatModel` | the live task list; one chat and the session it is working on |
+| `Core/Timeline`, `InputMapper` | the Swift counterparts of `web/src/lib/timeline.ts` and `input.ts` |
+| `Core/Keychain` | servers and tokens on this device only; saved sign-ins that the keychain opens only with Face ID, Touch ID or the passcode |
+| `Remote/` | touch gestures, keyboard capture, QR scanner, dictation |
+
+Pairing: `computeruse pair` shows the access link as a QR code, the app checks `/api/health` and saves it. It warns before
+using plain HTTP to a public address.
+
+`Core/Models.swift` and `web/src/types.ts` both mirror the server's responses by hand. `WireTests` decodes responses captured
+from a real server (`ComputerUseTests/Fixtures/`), so a renamed field fails there and not on the phone.
 
 ## 10. Metrics and readout
 
@@ -1245,13 +1425,29 @@ starts "passing", a verifier or a guardrail has regressed.
 symbolic targets (`target: dock.notes`) through the computer's `locate()` at
 the moment the turn is created. This exercises the whole stack — real Chrome,
 real Xvfb, verifiers, telemetry, UI — deterministically and without an API
-key, and is how the test-suite and CI gate (`--min-pass-rate`) work.
+key. `--min-pass-rate` makes the command fail below a rate, for use in CI.
 
 `run_suite` validates backend availability and task selection, runs tasks with
 bounded concurrency (each session gets its own display), tags sessions with
 `eval_run_id`/`eval_task_id`, stores the run and produces a summary (pass rate,
 false completions, per-task and per-tag breakdowns, cost, wall time) and a
 markdown report.
+
+### 11.1 Tests and checks
+
+| Command | Covers |
+|---|---|
+| `make check` | `ruff`, the TypeScript check and `pytest` |
+| `make eval` | the simulated suite with reference scripts: the whole stack, without a model |
+| `make eval-browser` | the same on real Chrome (needs Xvfb and Chrome) |
+| `make ui-check` | builds the console and drives every page in headless Chrome |
+| `make tutorial-shots` | retakes the pictures in `docs/TUTORIAL.md` |
+
+Tests mostly replace what is outside the program: `fake_adb.py`, `fake_ls.py` (Antigravity), a stand-in `docker`, and canned
+HTTP answers for model APIs and machines. The X11 driver runs on a real Xvfb.
+
+GitHub Actions runs two workflows: the iPhone app's build and tests (when `ios/` changes) and the design system check. **The
+Python tests do not run there**, so run `make check` before you merge.
 
 ## 12. Reliability playbook
 
@@ -1299,7 +1495,57 @@ flowchart TB
   The container client is tested against the real daemon via a fake `docker`
   CLI, but neither image has been built here (no Docker on the dev machine).
 
+### 13.1 On your own network
+
+```mermaid
+flowchart LR
+    PHONE["iPhone, browser"] -- "LAN or Tailscale" --> S["computeruse serve<br/>small container or VM"]
+    AWAY["iPhone, outside agent"] -- HTTPS --> N["agentd node"] -- loopback --> S
+    S --> MAC["Mac<br/>GhostMacAgent"]
+    S --> PVE["Proxmox API<br/>VM displays"]
+    S --> SSH["Hosts<br/>SSH"]
+    S --> ADB["Android<br/>adb"]
+    S --> FAR["Other agentd nodes"]
+```
+
+`deploy/computeruse.service` runs the server as its own user, with only `data/` writable. Run it beside the hypervisor in a
+container or VM, not on the Proxmox host. Setup is in [docs/REMOTE.md](docs/REMOTE.md).
+
+### 13.2 Settings
+
+`config.py` is the reference; `.env.example` explains nearly every setting. Variables start with `COMPUTERUSE_` and may come
+from the environment or `.env`. Model credentials also work under their usual names, such as `GEMINI_API_KEY`.
+
+| Group | Settings (default) |
+|---|---|
+| Server | `HOST` (127.0.0.1), `PORT` (8787), `DATA_DIR` (data), `ACCESS_TOKEN`, `CORS_ORIGINS` |
+| Models | `MODEL` (claude-sonnet-4-5), `MODEL_PROVIDER` (auto), `MODEL_DISCOVERY` (probe), `MAX_TOKENS` (4096), `THINKING_EFFORT` |
+| Limits | `DEFAULT_MAX_STEPS` (40), `DEFAULT_MAX_DURATION_S` (900), `DEFAULT_MAX_COST_USD` (3), `APPROVAL_TIMEOUT_S` (600) |
+| Loop | `SCREENSHOT_HISTORY` (3), `SETTLE_MS` (350), `STUCK_THRESHOLD` (3) |
+| Computers | `MACHINES_FILE` (machines.toml), `BROWSER_SIZE` (1280x800), `CHROME_PROFILE_MODE` (persistent), `REMOTE_DAEMON_URL`, `PREVIEW_FPS` (24), `CONTROL_PREVIEW_FPS` (30) |
+| Guardrails | `ALLOWED_DOMAINS`, `BLOCKED_DOMAINS`, `BLOCKED_KEYS`, `DESKTOP_BLOCKED_KEYS`, `MAC_BLOCKED_KEYS`, `MAX_TYPE_LENGTH` (4000) |
+
+### 13.3 Command line
+
+Each command is a module in `computeruse/cli/`. Only the one that runs is imported.
+
+| Command | Does | Needs a running server |
+|---|---|---|
+| `serve` | the API and the console | is the server |
+| `ask` | gives the server a task and prints its steps; made for other agents to call | yes |
+| `pair` | shows the QR code for the iPhone app | no, but warns if none answers |
+| `run`, `eval` | one task, or a suite, with an orchestrator of its own | no |
+| `readout`, `models`, `doctor` | metrics, callable models, what this machine has | no |
+| `daemon` | the control daemon inside a VM | no |
+
+Do not use `run` or `eval` on a running server's `data_dir`: starting an orchestrator marks unfinished sessions there as
+interrupted. Pass another one with `--data-dir`.
+
 ## 14. Security model
+
+**Who is trusted.** Whoever holds the access token can use every computer the server can reach; there are no user accounts or
+roles. What a screen shows is not trusted: a page can try to instruct the model. Guardrails, approvals and budgets limit the
+damage, and isolation limits what can be reached.
 
 * The daemon binds to loopback by default and requires a bearer token
   (random per spawned session; configured for remote). It executes shell
@@ -1314,10 +1560,11 @@ flowchart TB
   cookie (HttpOnly, SameSite=Lax, set from a one-time `?token=` link that is
   then redirected away), an `Authorization: Bearer` header or a `token` query
   parameter, compared in constant time; anything else gets 401 (a WebSocket is
-  refused before accept). Loopback peers are always let through, which keeps
-  local tools working but means a proxy on the same host must forward the
-  client address (uvicorn trusts `X-Forwarded-For` from loopback only). The
-  token is `COMPUTERUSE_ACCESS_TOKEN`, or one `computeruse serve` generates the
+  refused before accept). Requests from the machine itself are let through, which
+  keeps local tools working. A tunnel or proxy on that machine speaks for someone
+  else: a request with a forwarding header, or for a host name that is not
+  loopback, needs the token too, even when the server listens on loopback only.
+  The token is `COMPUTERUSE_ACCESS_TOKEN`, or one `computeruse serve` generates the
   first time it binds beyond loopback and keeps in `<data-dir>/access_token`
   (mode `0600`); it is a single shared secret sent over plain HTTP, so it suits
   trusted networks — put an identity-aware proxy or TLS in front otherwise.
@@ -1344,9 +1591,25 @@ flowchart TB
   model API in every configuration — choose the provider/project with that
   in mind, especially for the `desktop` backend.
 * Per-session guardrail overrides can only tighten the global policy.
+* `machines.toml` holds the tokens of your machines. It is not in git; keep it
+  `0600`. Give Proxmox a token with `VM.Audit` and `VM.Console` only, and prefer
+  an ordinary SSH user over root.
+* `POST /api/mcp` accepts only `application/json`, so a web page cannot post to it
+  without the browser asking first. It passes `AccessGate` like everything else.
+* Chats keep notes the agent wrote, and a hostile screen may try to plant one. The
+  prompt forbids it, but nothing enforces that. Notes are visible and can be deleted.
 
 ## 15. Known limitations and roadmap
 
+* **A schedule's condition is not evaluated.** It is stored and shown ("Tracking"),
+  but the schedule runs at its time regardless, and the plan does not include it.
+* **Six permissions have no effect** (§6.6), among them *Execute terminal or shell
+  commands* and *Run destructive commands*, which the console shows as *never*.
+* **Scheduled sessions count as failed after 180 seconds**, with an empty reason,
+  although the session goes on. The default limit of a session is 900 seconds.
+* A schedule run that was going when the server stopped stays `running` in its record.
+* An approval request does not reach a locked phone; there are no push notifications.
+* The Python tests do not run in CI.
 * **No hardware-virtualised VM** on the dev machine (no KVM/QEMU): `browser`
   isolation is process- and display-level, not kernel-level. The daemon
   protocol is VM-agnostic; a Firecracker/QEMU backend would plug in exactly
@@ -1376,7 +1639,7 @@ flowchart TB
   them), drives the tool through a JSON reply protocol rather than function
   calling, cannot bound the context (the server keeps every screenshot), and
   reports usage but no cost.
-* Chats are held in server memory (a restart forgets them; the transcript
+* The assistant's conversations (§6.7) are held in server memory (a restart forgets them; the transcript
   survives only as an archived Antigravity conversation), replies are not
   streamed token by token (the Language Server's blocking send is awaited and
   long-polled), and the session context attached to a message is bounded
@@ -1387,3 +1650,17 @@ flowchart TB
   mapped to `ctrl`. The persistent profile is shared across *all* operators of
   one server (no per-user profiles), and the `docker` backend only persists
   cookies if the container user can write the mounted profile.
+
+## 16. Where to make a change
+
+| To add | Change | Mind |
+|---|---|---|
+| a kind of computer | derive from `InputComputer`, list and build it in `registry.py`, describe it to the model in `BACKEND_NOTES` (`prompts.py`) | set `isolated=False` for anything real; add it to `REAL_MACHINES` if it has one screen |
+| a kind of machine in `machines.toml` | the above, plus `REQUIRED` and `OPTIONAL` in `machines.py` and `machines.example.toml` | say in the error what to do about it |
+| an action | `actions.py`, `computer_tool_schema`, a handler in `input.py`, the daemon's drivers | decide whether it belongs in `MUTATING_KINDS`; check the guardrails |
+| a model provider | a `ModelClient` that translates to and from the canonical transcript, then `providers.py` | keep the provider's quirks inside `create()` |
+| a guardrail | a class with `check()`, added in `GuardrailPolicy.default` | overrides may only tighten |
+| an event | `EventType`, the table in §7.1, both timelines (`timeline.ts`, `Timeline.swift`) | leave out what a person typed |
+| an API field | the server, `web/src/types.ts` and `ios/ComputerUse/Core/Models.swift` | refresh the iOS fixtures |
+| a flow node | `flows/spec.py` and a runtime in `flows/engine.py` | the editor draws itself from the catalog |
+| something in the console | read `docs/DESIGN.md` first | no new dependencies; only `--craft-*` colours |
