@@ -420,7 +420,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--cu-ok);
+  background: var(--cu-ok-dot);
 }
 /* Only the next step carries colour. */
 .ws-go {

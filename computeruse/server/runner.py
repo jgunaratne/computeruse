@@ -295,6 +295,7 @@ class SessionRunner:
             raise ValueError("session has ended")
         if self.operator.active:
             return self._control_payload()
+        self._check_takeover_allowed()
         if not self._agent_idle:
             self.controller.pause()
         self.operator.start()
@@ -302,6 +303,10 @@ class SessionRunner:
         await self.emit(EventType.OPERATOR_CONTROL, {"state": "taken", "status": self.record.status.value,
                                                      "waiting_for_pause": not self._agent_idle})
         return self._control_payload()
+
+    def _check_takeover_allowed(self) -> None:
+        if self.orch.schedules.operation_level("automation::operator_takeover") == "deny":
+            raise ValueError("taking over is set to Never allow (Schedules > Agent permissions)")
 
     async def release_control(self, *, resume: bool = False) -> dict[str, Any]:
         """Hand control back: let go of anything still held, capture the screen the operator left
@@ -358,6 +363,8 @@ class SessionRunner:
         resulting screen (used for the console's quick "type"/"key" inputs and by the API/CLI)."""
         if not self._agent_idle:
             raise ValueError("pause the session before taking manual control")
+        if not self.operator.active:
+            self._check_takeover_allowed()
         action = parse_action(payload)
         async with self.lock:
             result = await self.computer.execute(action)

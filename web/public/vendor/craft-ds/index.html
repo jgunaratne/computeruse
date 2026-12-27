@@ -20,7 +20,7 @@
           <div>
             <div style="display:flex; align-items:center; gap:8px;">
               <strong style="font-size:calc(14px * var(--craft-font-scale)); color:var(--craft-text);">Craft Design System</strong>
-              <span class="ds-badge ds-badge-accent">craft-ds v0.16.0</span>
+              <span class="ds-badge ds-badge-accent">craft-ds v0.17.0</span>
               <span id="ds-active-grammar-badge" class="ds-badge">Pro Spectrum Grammar (pro: true)</span>
             </div>
           </div>
@@ -1074,6 +1074,38 @@
               </div>
             </div>
           </div>
+        </div>
+
+        <div class="ds-card">
+          <div class="craft-section-header">
+            <span>Two-Line Menu Rows &amp; Status Colours</span>
+            <span class="craft-mono">.has-detail · --craft-status-*</span>
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+            <div>
+              <div class="craft-small" style="margin-bottom:6px; font-weight:500;">Pro: name, detail, and why a row is unavailable</div>
+            <div class="craft-scope" data-craft-theme="proMedium" data-craft-pro="true" style="background:transparent;">
+              <div class="craft-menu">
+                <div class="craft-menu-group">Computers</div>
+                <div class="craft-menu-item has-detail is-highlighted"><span class="craft-icon craft-icon-sm" data-craft-icon="monitor"></span><span class="craft-menu-text"><span>Browser</span><span class="craft-menu-detail">Chrome on its own virtual display</span></span></div>
+                <div class="craft-menu-item has-detail"><span class="craft-icon craft-icon-sm" data-craft-icon="monitor"></span><span class="craft-menu-text"><span>Web server</span><span class="craft-menu-detail">Virtual machine 101</span></span></div>
+                <div class="craft-menu-item has-detail is-disabled" aria-disabled="true"><span class="craft-icon craft-icon-sm" data-craft-icon="monitor"></span><span class="craft-menu-text"><span>Test machine</span><span class="craft-menu-detail">Turned off</span></span></div>
+              </div>
+            </div>
+            </div>
+            <div>
+              <div class="craft-small" style="margin-bottom:6px; font-weight:500;">Studio: the same markup</div>
+            <div class="craft-scope" data-craft-theme="studio" data-craft-pro="false" style="background:transparent;">
+              <div class="craft-menu">
+                <div class="craft-menu-group">Computers</div>
+                <div class="craft-menu-item has-detail is-highlighted"><span class="craft-icon craft-icon-sm" data-craft-icon="monitor"></span><span class="craft-menu-text"><span>Browser</span><span class="craft-menu-detail">Chrome on its own virtual display</span></span></div>
+                <div class="craft-menu-item has-detail"><span class="craft-icon craft-icon-sm" data-craft-icon="monitor"></span><span class="craft-menu-text"><span>Web server</span><span class="craft-menu-detail">Virtual machine 101</span></span></div>
+                <div class="craft-menu-item has-detail is-disabled" aria-disabled="true"><span class="craft-icon craft-icon-sm" data-craft-icon="monitor"></span><span class="craft-menu-text"><span>Test machine</span><span class="craft-menu-detail">Turned off</span></span></div>
+              </div>
+            </div>
+            </div>
+          </div>
+          <div class="craft-small" style="display:flex; flex-wrap:wrap; gap:8px;"><span style="padding:2px 8px; border-radius:var(--craft-radius-sm); color:var(--craft-status-ok); background:var(--craft-status-ok-soft);">Completed</span><span style="padding:2px 8px; border-radius:var(--craft-radius-sm); color:var(--craft-status-warn); background:var(--craft-status-warn-soft);">Waiting for approval</span><span style="padding:2px 8px; border-radius:var(--craft-radius-sm); color:var(--craft-status-bad); background:var(--craft-status-bad-soft);">Failed</span><span style="padding:2px 8px; border-radius:var(--craft-radius-sm); color:var(--craft-status-info); background:var(--craft-status-info-soft);">Running</span></div>
         </div>
 
         <div class="ds-card">

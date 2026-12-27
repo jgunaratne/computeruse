@@ -360,35 +360,27 @@ SUGGESTED_SCHEDULES: list[dict[str, Any]] = [
 
 # -- Granular Per-Operation Tool Permissions & Sample Prompts --------------------------------------
 
+ALLOW_OR_DENY = [PermissionLevel.ALLOW.value, PermissionLevel.DENY.value]  # nobody is there to be asked
+
+# Every operation here is enforced: by the guardrails (agent/guardrails.py), the schedule engine or the session runner.
+# Do not add one before the code that checks it.
 PERMISSION_CATALOG: list[dict[str, Any]] = [
     {
         "id": "browser",
         "title": "Browser & Navigation",
-        "description": "Controls how the agent opens URLs, interacts with forms, and downloads content.",
+        "description": "What the agent may type in a browser. It cannot tell a submit button or a download from any other click.",
         "operations": [
             {
                 "key": "browser::navigate_url",
-                "label": "Navigate to URLs & follow links",
-                "description": "Type URLs into the address bar and follow in-page links.",
+                "label": "Type web addresses",
+                "description": "Go to an address by typing it. Links on a page are ordinary clicks.",
                 "default": PermissionLevel.ALLOW.value,
             },
             {
                 "key": "browser::fill_forms",
-                "label": "Fill search boxes & form inputs",
-                "description": "Enter non-sensitive queries and text into page fields.",
+                "label": "Type into pages",
+                "description": "Any typing on the Browser computer, addresses included.",
                 "default": PermissionLevel.ALLOW.value,
-            },
-            {
-                "key": "browser::submit_external",
-                "label": "Submit forms or post external data",
-                "description": "Press Enter or click submit buttons on external web forms.",
-                "default": PermissionLevel.ASK.value,
-            },
-            {
-                "key": "browser::download_files",
-                "label": "Download files to workspace",
-                "description": "Save files triggered by browser navigation.",
-                "default": PermissionLevel.ASK.value,
             },
         ],
         "sample_prompts": [
@@ -450,21 +442,21 @@ PERMISSION_CATALOG: list[dict[str, Any]] = [
         "operations": [
             {
                 "key": "system::terminal_commands",
-                "label": "Execute terminal or shell commands",
-                "description": "Interact with terminal windows or command prompts.",
-                "default": PermissionLevel.ASK.value,
+                "label": "Run any command in a terminal",
+                "description": "Every command on your terminal computers. approve = \"all\" in machines.toml asks as well.",
+                "default": PermissionLevel.ALLOW.value,
             },
             {
                 "key": "system::sensitive_text",
                 "label": "Type credentials, tokens, or card numbers",
-                "description": "Type text matching API keys, passwords, or payment patterns.",
+                "description": "Typed text that looks like an API key, a password or a payment card.",
                 "default": PermissionLevel.ASK.value,
             },
             {
                 "key": "system::destructive_actions",
-                "label": "Run destructive commands or force pushes",
-                "description": "Recursive deletes, system shutdown, or destructive SQL.",
-                "default": PermissionLevel.DENY.value,
+                "label": "Run risky commands",
+                "description": "Recursive deletes, sudo, shutdown, force pushes, destructive SQL, and changes to VMs or disks.",
+                "default": PermissionLevel.ASK.value,
             },
         ],
         "sample_prompts": [
@@ -485,26 +477,30 @@ PERMISSION_CATALOG: list[dict[str, Any]] = [
         "operations": [
             {
                 "key": "automation::scheduled_chat",
+                "levels": ALLOW_OR_DENY,
                 "label": "Run scheduled Antigravity prompts",
                 "description": "Call Antigravity automatically when a scheduled chat task fires.",
                 "default": PermissionLevel.ALLOW.value,
             },
             {
                 "key": "automation::scheduled_sessions",
+                "levels": ALLOW_OR_DENY,
                 "label": "Launch scheduled computer sessions",
                 "description": "Start unattended computer-use sessions from active schedules.",
                 "default": PermissionLevel.ALLOW.value,
             },
             {
                 "key": "automation::scheduled_flows",
+                "levels": ALLOW_OR_DENY,
                 "label": "Run scheduled multi-agent flows",
                 "description": "Execute multi-agent graphs on a recurring schedule.",
                 "default": PermissionLevel.ALLOW.value,
             },
             {
                 "key": "automation::operator_takeover",
+                "levels": ALLOW_OR_DENY,
                 "label": "Manual mouse & keyboard takeover",
-                "description": "Allow the operator to pause the agent and drive the screen directly.",
+                "description": "You, or the assistant for you, control the screen while the agent is paused.",
                 "default": PermissionLevel.ALLOW.value,
             },
         ],
@@ -520,6 +516,12 @@ PERMISSION_CATALOG: list[dict[str, Any]] = [
         ],
     },
 ]
+
+
+def supported_levels() -> dict[str, list[str]]:
+    """The levels each operation can be set to; all three unless it says otherwise."""
+    every = [level.value for level in PermissionLevel]
+    return {op["key"]: op.get("levels", every) for cat in PERMISSION_CATALOG for op in cat["operations"]}
 
 
 def default_permissions() -> dict[str, str]:

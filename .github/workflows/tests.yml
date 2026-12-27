@@ -1,0 +1,38 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["ios/**", "docs/images/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Lint, types, tests and simulated eval
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      # The X11 driver and container tests run on a real virtual display and are skipped without one.
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb x11-apps xterm fonts-dejavu-core
+      - run: uv sync --locked
+      - run: npm ci --no-audit --no-fund
+        working-directory: web
+      - run: make check
+      - run: npm run build
+        working-directory: web
+      # The whole stack with reference scripts instead of a model: nine of ten pass, and the tenth is the
+      # negative control, which is meant to fail.
+      - run: uv run computeruse eval --suite simulated-basics --model scripted --concurrency 4 --min-pass-rate 0.9

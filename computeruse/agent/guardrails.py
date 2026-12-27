@@ -33,6 +33,9 @@ class Decision(str, Enum):
     REQUIRE_APPROVAL = "require_approval"
 
 
+LEVELS = {"allow": Decision.ALLOW, "ask": Decision.REQUIRE_APPROVAL, "deny": Decision.BLOCK}  # a permission's levels
+
+
 @dataclass
 class GuardrailResult:
     decision: Decision
@@ -155,13 +158,23 @@ _DESTRUCTIVE_PATTERNS = [
 ]
 
 
+def strictest(results: list[GuardrailResult]) -> GuardrailResult:
+    """The first result that blocks, else the first that asks, else allow."""
+    for decision in (Decision.BLOCK, Decision.REQUIRE_APPROVAL):
+        if hit := next((r for r in results if r.decision == decision), None):
+            return hit
+    return GuardrailResult.allow()
+
+
 class SensitiveText:
-    """Human approval before typing secrets or destructive commands."""
+    """Secrets and destructive commands in typed text: human approval, unless the permissions say otherwise."""
 
     name = "sensitive_text"
 
-    def __init__(self, max_length: int = 4000, commands: bool = True) -> None:
+    def __init__(self, max_length: int = 4000, commands: bool = True, *, secrets: str = "ask",
+                 destructive: str = "ask") -> None:
         self.max_length = max_length
+        self.secrets, self.destructive = LEVELS[secrets], LEVELS[destructive]
         self.commands = commands  # off for terminals, where TerminalCommands judges the whole line
 
     def check(self, action: Action, ctx: GuardrailContext) -> GuardrailResult:
@@ -170,13 +183,11 @@ class SensitiveText:
         if len(action.text) > self.max_length:
             return GuardrailResult(Decision.BLOCK, self.name,
                                    f"type action of {len(action.text)} chars exceeds limit {self.max_length}")
-        for pattern, why in _DESTRUCTIVE_PATTERNS if self.commands else []:
-            if pattern.search(action.text):
-                return GuardrailResult(Decision.REQUIRE_APPROVAL, self.name, f"typed text contains a {why}")
-        for pattern, why in _SECRET_PATTERNS:
-            if pattern.search(action.text):
-                return GuardrailResult(Decision.REQUIRE_APPROVAL, self.name, f"typed text {why}")
-        return GuardrailResult.allow()
+        found = [GuardrailResult(self.destructive, self.name, f"typed text contains a {why}")
+                 for pattern, why in _DESTRUCTIVE_PATTERNS if self.commands and pattern.search(action.text)]
+        found += [GuardrailResult(self.secrets, self.name, f"typed text {why}")
+                  for pattern, why in _SECRET_PATTERNS if pattern.search(action.text)]
+        return strictest(found)
 
 
 _RISKY_COMMANDS = [(re.compile(p, re.I), why) for p, why in (
@@ -207,9 +218,11 @@ class TerminalCommands:
 
     name = "terminal_command"
 
-    def __init__(self, current_line: Callable[[], str], ask_always: bool = False) -> None:
+    def __init__(self, current_line: Callable[[], str], ask_always: bool = False, *, commands: str = "allow",
+                 destructive: str = "ask") -> None:
         self.current_line = current_line
-        self.ask_always = ask_always
+        self.commands = LEVELS["ask" if ask_always and commands == "allow" else commands]  # the machine may only tighten
+        self.destructive = LEVELS[destructive]
 
     def check(self, action: Action, ctx: GuardrailContext) -> GuardrailResult:
         if isinstance(action, KeyPress) and _normalise_chord(action.text) in _RUN_KEYS:
@@ -220,12 +233,12 @@ class TerminalCommands:
         else:
             return GuardrailResult.allow()
         shown = "; ".join(c.strip() for c in commands if c.strip())
-        for pattern, why in _RISKY_COMMANDS:
-            if any(pattern.search(c) for c in commands):
-                return GuardrailResult(Decision.REQUIRE_APPROVAL, self.name, f"this {why}: {shown}")
-        if self.ask_always and shown:
-            return GuardrailResult(Decision.REQUIRE_APPROVAL, self.name, f"every command here needs approval: {shown}")
-        return GuardrailResult.allow()
+        if not shown:
+            return GuardrailResult.allow()
+        found = [GuardrailResult(self.destructive, self.name, f"this {why}: {shown}")
+                 for pattern, why in _RISKY_COMMANDS if any(pattern.search(c) for c in commands)]
+        why = "commands are set to Never allow" if self.commands == Decision.BLOCK else "every command here needs approval"
+        return strictest([*found, GuardrailResult(self.commands, self.name, f"{why}: {shown}")])
 
 
 class OperationPermissionRule:
@@ -289,11 +302,14 @@ class GuardrailPolicy:
                 allowed_domains: list[str], blocked_domains: list[str], max_type_length: int,
                 operation_permissions: dict[str, str] | None = None,
                 terminal: TerminalCommands | None = None) -> GuardrailPolicy:
+        levels = operation_permissions or {}
         rules: list[Guardrail] = [
             BlockedKeys(blocked_keys),
             BlockedKeys(desktop_blocked_keys, only_when_not_isolated=True),
             DomainPolicy(allowed_domains, blocked_domains),
-            SensitiveText(max_type_length, commands=terminal is None),
+            SensitiveText(max_type_length, commands=terminal is None,
+                          secrets=levels.get("system::sensitive_text", "ask"),
+                          destructive=levels.get("system::destructive_actions", "ask")),
             *([terminal] if terminal else []),
         ]
         if operation_permissions:

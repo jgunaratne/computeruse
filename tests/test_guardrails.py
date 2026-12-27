@@ -78,3 +78,14 @@ def test_per_session_overrides_only_tighten(settings: Settings):
         assert p2.evaluate(parse_action({"action": "type", "text": "https://example.com\n"}), ctx()).decision == Decision.ALLOW
     finally:
         orch.store.close()
+
+
+def test_permissions_set_what_happens_to_secrets_and_destructive_text():
+    secret = parse_action({"action": "type", "text": "password=hunter22"})
+    wipe = parse_action({"action": "type", "text": "rm -rf /tmp/x"})
+    assert policy().evaluate(secret, ctx()).decision == Decision.REQUIRE_APPROVAL
+    assert policy().evaluate(wipe, ctx()).decision == Decision.REQUIRE_APPROVAL
+    for level, expected in (("allow", Decision.ALLOW), ("deny", Decision.BLOCK)):
+        p = policy(operation_permissions={"system::sensitive_text": level, "system::destructive_actions": level})
+        assert p.evaluate(secret, ctx()).decision == expected
+        assert p.evaluate(wipe, ctx()).decision == expected

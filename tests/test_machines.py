@@ -71,6 +71,21 @@ def test_commands_are_judged_where_they_run(command):
     assert rule.check(parse_action({"action": "key", "text": "a"}), ctx).decision == Decision.ALLOW
 
 
+@pytest.mark.parametrize("command, levels, ask_always, expected", [
+    ("ls", {"commands": "deny"}, False, Decision.BLOCK),
+    ("ls", {"commands": "ask"}, False, Decision.REQUIRE_APPROVAL),
+    ("sudo ls", {"destructive": "deny"}, False, Decision.BLOCK),
+    ("ls", {"destructive": "deny"}, False, Decision.ALLOW),
+    ("sudo ls", {"destructive": "allow"}, False, Decision.ALLOW),
+    ("sudo ls", {"destructive": "allow"}, True, Decision.REQUIRE_APPROVAL),  # the machine's own approve = "all" stands
+    ("sudo ls", {"destructive": "allow", "commands": "deny"}, True, Decision.BLOCK),
+])
+def test_permissions_for_terminal_commands(command, levels, ask_always, expected):
+    ctx = GuardrailContext(backend="terminal:a", task="", step=0, isolated=False)
+    rule = TerminalCommands(lambda: f"$ {command}", ask_always, **levels)
+    assert rule.check(parse_action({"action": "key", "text": "Return"}), ctx).decision == expected
+
+
 def test_vnc_password_response():
     # OpenSSL: DES-ECB with each key byte's bits reversed.
     assert vnc_response("password", bytes(range(16))).hex() == "b866924125c8eebb9debc1db61c538e2"

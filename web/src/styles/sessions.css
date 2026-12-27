@@ -22,16 +22,16 @@
   background: var(--cu-text-faint);
 }
 .status-dot.ok {
-  background: var(--cu-ok);
+  background: var(--cu-ok-dot);
 }
 .status-dot.live {
   background: var(--craft-accent);
 }
 .status-dot.warn {
-  background: var(--cu-warn);
+  background: var(--cu-warn-dot);
 }
 .status-dot.bad {
-  background: var(--cu-bad);
+  background: var(--cu-bad-dot);
 }
 .sessions .chat-recent-open {
   padding-right: 12px;

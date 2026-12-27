@@ -64,7 +64,7 @@
   transition-duration: var(--t-exit);
 }
 .toast.bad {
-  border-left-color: var(--cu-bad);
+  border-left-color: var(--cu-bad-dot);
   color: var(--cu-bad);
 }
 .toast-close {

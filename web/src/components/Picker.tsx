@@ -146,7 +146,7 @@ export function Picker({ value, onChange, groups, id, label, title, placeholder 
               <div key={g.label ?? n} role="group" aria-label={g.label}>
                 {n > 0 && <div className="craft-menu-sep" aria-hidden="true" />}
                 {g.label && (
-                  <div className="picker-group" aria-hidden="true">
+                  <div className="craft-menu-group" aria-hidden="true">
                     {g.label}
                   </div>
                 )}
@@ -157,7 +157,7 @@ export function Picker({ value, onChange, groups, id, label, title, placeholder 
                     role="option"
                     aria-selected={i.value === value}
                     aria-disabled={i.disabled || undefined}
-                    className={classNames(!i.disabled && "craft-menu-item", "picker-item", i.disabled && "is-off", i.value === active && "is-highlighted")}
+                    className={classNames("craft-menu-item has-detail picker-item", i.disabled && "is-disabled", i.value === active && "is-highlighted")}
                     onMouseEnter={() => !i.disabled && setActive(i.value)}
                     onClick={() => !i.disabled && choose(i.value)}
                     title={i.title ?? (i.disabled ? i.detail : undefined)}
@@ -166,9 +166,9 @@ export function Picker({ value, onChange, groups, id, label, title, placeholder 
                       {i.value === value && <span className="craft-icon craft-icon-sm" data-craft-icon="check" />}
                     </span>
                     {i.icon && <span className="craft-icon craft-icon-sm picker-icon" data-craft-icon={i.icon} aria-hidden="true" />}
-                    <span className="picker-text">
+                    <span className="craft-menu-text">
                       <span className="ellipsis">{i.label}</span>
-                      {i.detail && <span className="picker-detail">{i.detail}</span>}
+                      {i.detail && <span className="craft-menu-detail picker-detail">{i.detail}</span>}
                     </span>
                   </div>
                 ))}

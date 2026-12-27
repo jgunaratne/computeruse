@@ -153,13 +153,13 @@
   flex-shrink: 0;
 }
 .schedule-run-dot.completed {
-  background: var(--cu-ok);
+  background: var(--cu-ok-dot);
 }
 .schedule-run-dot.failed {
-  background: var(--cu-bad);
+  background: var(--cu-bad-dot);
 }
 .schedule-run-dot.running {
-  background: var(--cu-info);
+  background: var(--cu-info-dot);
 }
 .schedule-jump-link {
   font-family: var(--craft-font-mono);

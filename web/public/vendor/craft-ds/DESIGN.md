@@ -9,7 +9,7 @@
 **Craft DS** is a dense, precision desktop creative-tool design system built around three foundational principles:
 
 1. **Neutral Chrome, Vibrant Canvas**: Interface chrome (`--craft-chrome`, `--craft-card`, `--craft-dock`) stays strictly achromatic or low-saturation so user artwork on the canvas (`--craft-canvas`) is never distorted by simultaneous color contrast.
-2. **Three Structural Grammars in One Token System**: Rather than treating a theme as a simple color swap, Craft DS couples 31 semantic color/radius tokens with three structural layout flags (`pro`, `bevel`, `round_chips`) that adapt widget geometry, button silhouettes, panel headers, toggle idioms, lock bars, and color chips:
+2. **Three Structural Grammars in One Token System**: Rather than treating a theme as a simple color swap, Craft DS couples semantic color/radius tokens with three structural layout flags (`pro`, `bevel`, `round_chips`) that adapt widget geometry, button silhouettes, panel headers, toggle idioms, lock bars, and color chips:
    - **Pro Spectrum Grammar (`pro: true`)**: Adobe Spectrum-inspired flat charcoal/gray panels (`#323232` Dark, `#535353` Medium Gray default, `#b8b8b8` Light Gray, `#f0f0f0` Light), `#378ef0` Spectrum blue accent, `3/4/6px` radii, `12px` body text, `28px` pill buttons (secondary buttons use a `1.5px` inside stroke over a transparent fill), `14×14px` checkboxes in place of pill toggles, 5-icon layer lock strips, colon-suffixed field labels (`Opacity:`), full-bleed blue hover in popup menus, monochrome gray text selection (`#606060` / `#c9c9c9`), and `18×18px` overlapping square color chips.
    - **Studio Card/Pill Grammar (`pro: false, bevel: false, round_chips: true`)**: Contemporary dark/light creative studio aesthetic (`#141415` carbon chrome, `#1a1a1c` cards, `#8b7cf6` violet accent, near-white `#f6f6f8` primary CTA buttons), `6/8/12px` radii, `12.5px` body text, `24px` pill tabs, `30×17px` iOS-style pill toggle switches, single lock icon button, colon-free labels (`Opacity`), and `30px` stacked round color chips with a curved swap arc. Also powers Linux/desktop themes (`GNOME Adwaita`, `KDE Breeze`, `Solarized Dark`, `Soft Dark/Light`).
    - **Classic Windows 2000 3D Bevel Grammar (`bevel: true`)**: Warm `#d4d0c8` surfaces, `0px` sharp corners, `#0a246a` navy selection, raised 2-pixel 3D bevels (`#ffffff` top-left, `#404040` bottom-right) on buttons/bars, sunken bevels on inputs, and `10×16px` rectangular 3D slider thumbs.
@@ -55,6 +55,12 @@ Layers, groups, and artboards can be tagged with 11 semantic label colors. Each 
 | **Fuchsia** | `#b014c0` | `#710f74` | `#e2e2e2` |
 | **Violet** | `#9176d5` | `#5d3f8e` | `#e2e2e2` |
 | **Gray** | `#9c9c9c` | `#575757` | `#e2e2e2` |
+
+---
+
+### Status colours (`--craft-status-*`)
+
+`ok`, `warn`, `bad` and `info`, each with a `-soft` tint (14% of it) to put behind it. Unlike `--craft-danger` and `--craft-warning`, which are PhotoCraft's fills, these are for **text**: in every theme each has at least 4.5:1 contrast on `chrome`, `card`, `dock` and `field`, with or without its tint. They start from the label swatches (the `-eye` variants in light themes) or the theme's own danger and warning colours, and are mixed towards white or black only as far as that takes. `tests/test_craftds.py` (`StatusColourTests`) checks the numbers. On the mid-greys (`proMedium`, `proLightGray`) that leaves pale or dark tones, so pair a status with a word or an icon there.
 
 ---
 
@@ -114,8 +120,10 @@ Everything that differs on purpose between this web kit and PhotoCraft's egui im
 | Checkbox glyph | vector check path | CSS-drawn `::after` with two borders rotated 45° | avoids an extra SVG per checkbox; identical at 14 px | — |
 | Icon fallback | missing icon is a compile error | `data-craft-icon` with an unknown name falls back to `sparkles` at runtime and is a `craft-ds probe` finding (`icon-names`) | a web page must still render; the probe makes the slip visible | [#5](docs/DECISIONS.md) |
 | Swap-arrow icons | drawn with `painter.line_segment` | inline SVG paths in `craft-ds.js` (`getProSwapArrowSvg`, `getStudioSwapArcSvg`) | they depend on the grammar, so they are rendered by the runtime, not the icon set | — |
+| Status text colours | `danger` and `warning` only | `--craft-status-ok/warn/bad/info` and their `-soft` tints | apps with tasks and logs need four readable states; `warning` as text is 1.5:1 on `proLight` | [#9](docs/DECISIONS.md) |
+| Two-line menu rows | every popup row is 24 px, one line | `.craft-menu-item.has-detail`, `.craft-menu-group`, `.is-disabled` | some choices need a description or the reason they are unavailable | [#10](docs/DECISIONS.md) |
 | Theme persistence | preferences file | `?theme=` / `?font=` query, else the attribute already on `<html>`, else `proMedium` | makes every state a URL (screenshots, bug reports) without storage | [#6](docs/DECISIONS.md) |
 
 ## 7. Enforcement
 
-The kit ships with the tooling that keeps a project on it: `bin/craft-ds` (`check`, `probe`, `apply`, `shoot`, `update`), a rule, four skills and a read-only reviewer rendered identically for Claude Code (`.claude/`) and Gemini/Antigravity (`.agents/`), and a guard hook that keeps the vendored kit read-only. See [README.md](README.md) and [MAPPING.md](MAPPING.md).
+The kit ships with the tooling that keeps a project on it: `bin/craft-ds` (`check`, `probe`, `apply`, `shoot`, `update`), a rule, four skills and a read-only reviewer rendered identically for Claude Code (`.claude/`) and Gemini (`.agents/`), and a guard hook that keeps the vendored kit read-only. See [README.md](README.md) and [MAPPING.md](MAPPING.md).

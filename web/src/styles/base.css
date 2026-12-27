@@ -1,4 +1,4 @@
-/* computeruse — Craft Design System (craft-ds v0.16.0) application styles.
+/* computeruse — Craft Design System (craft-ds v0.17.0) application styles.
    Loaded after /vendor/craft-ds/css/craft-ds.css.
    All colours, radii, typography and shadows derive from --craft-* tokens; grammar-specific
    adaptations key off [data-craft-pro], [data-craft-bevel], [data-craft-round-chips], and
@@ -33,18 +33,23 @@
   --cu-text-3: var(--craft-text-dim);
   --cu-text-faint: var(--craft-text-faint);
 
-  /* Semantic tones (dark-surface defaults; remapped to -eye swatches in light themes below) */
+  /* Status tones: the kit's, readable as text on every surface of every theme */
   --cu-accent: var(--craft-accent);
   --cu-accent-soft: var(--craft-accent-soft);
   --cu-accent-text: var(--craft-accent-text);
-  --cu-ok: var(--craft-label-green);
-  --cu-ok-soft: color-mix(in srgb, var(--craft-label-green) 16%, transparent);
-  --cu-warn: var(--craft-warning);
-  --cu-warn-soft: color-mix(in srgb, var(--craft-warning) 16%, transparent);
-  --cu-bad: var(--craft-danger);
-  --cu-bad-soft: color-mix(in srgb, var(--craft-danger) 16%, transparent);
-  --cu-info: var(--craft-label-blue);
-  --cu-info-soft: color-mix(in srgb, var(--craft-label-blue) 16%, transparent);
+  --cu-ok: var(--craft-status-ok);
+  --cu-ok-soft: var(--craft-status-ok-soft);
+  --cu-warn: var(--craft-status-warn);
+  --cu-warn-soft: var(--craft-status-warn-soft);
+  --cu-bad: var(--craft-status-bad);
+  --cu-bad-soft: var(--craft-status-bad-soft);
+  --cu-info: var(--craft-status-info);
+  --cu-info-soft: var(--craft-status-info-soft);
+  /* The same tones for dots and bars, which carry no text and may stay vivid */
+  --cu-ok-dot: var(--craft-label-green);
+  --cu-warn-dot: var(--craft-warning);
+  --cu-bad-dot: var(--craft-danger);
+  --cu-info-dot: var(--craft-label-blue);
   --cu-marker: var(--craft-accent);
 
   /* Agents flow graph: message port & node-role swatches */
@@ -75,16 +80,12 @@
 }
 
 /* Light themes (Pro Light, Pro Light Gray, Studio Light, Warm Light, Canvas, Soft Light, Classic):
-   switch semantic text & port swatches to Craft DS's accessible -eye palette variants. */
+   switch port and node swatches to Craft DS's accessible -eye palette variants. */
 [data-craft-dark="false"] {
-  --cu-ok: var(--craft-label-green-eye);
-  --cu-ok-soft: color-mix(in srgb, var(--craft-label-green-eye) 14%, transparent);
-  --cu-warn: var(--craft-label-orange-eye);
-  --cu-warn-soft: color-mix(in srgb, var(--craft-label-orange-eye) 14%, transparent);
-  --cu-bad: var(--craft-label-red-eye);
-  --cu-bad-soft: color-mix(in srgb, var(--craft-label-red-eye) 14%, transparent);
-  --cu-info: var(--craft-accent-text);
-  --cu-info-soft: color-mix(in srgb, var(--craft-accent) 14%, transparent);
+  --cu-ok-dot: var(--craft-status-ok);
+  --cu-warn-dot: var(--craft-status-warn);
+  --cu-bad-dot: var(--craft-status-bad);
+  --cu-info-dot: var(--craft-status-info);
   --cu-port-text: var(--craft-label-yellow-eye);
   --cu-port-screen: var(--craft-label-seafoam-eye);
   --cu-node-computer: var(--craft-label-orange-eye);
@@ -97,10 +98,9 @@
 }
 
 /* Classic bevel sets --craft-accent-text to white (ink on a navy selection bar); on light
-   panel surfaces use --craft-accent (>10:1 navy contrast) for active icons and info links. */
+   panel surfaces use --craft-accent (>10:1 navy contrast) for active icons. */
 [data-craft-bevel="true"] {
   --cu-accent-text: var(--craft-accent);
-  --cu-info: var(--craft-accent);
   /* Classic is flat by nature: its depth comes from bevels. */
   --cu-bar-bg: var(--craft-chrome);
   --cu-panel-bg: var(--craft-chrome);

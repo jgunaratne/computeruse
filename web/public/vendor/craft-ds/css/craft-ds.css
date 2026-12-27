@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Craft Design System (craft-ds) v0.16.0
+   Craft Design System (craft-ds) v0.17.0
    Extracted from PhotoCraft (crates/ui-egui/src/theme.rs, widgets.rs, panels.rs)
    Dual-licensed under Apache-2.0 OR MIT
    ========================================================================== */
@@ -129,6 +129,10 @@
   --craft-primary-text: #ffffff;
   --craft-danger: #ec5b62;
   --craft-warning: #e8b046;
+  --craft-status-ok: #cdf1c2;
+  --craft-status-warn: #f7e5c2;
+  --craft-status-bad: #fbe0e1;
+  --craft-status-info: #d9e8fc;
   --craft-radius-sm: 3px;
   --craft-radius: 4px;
   --craft-radius-lg: 6px;
@@ -195,6 +199,10 @@
   --craft-primary-text: #ffffff;
   --craft-danger: #ec5b62;
   --craft-warning: #e8b046;
+  --craft-status-ok: #85dc6a;
+  --craft-status-warn: #e8b046;
+  --craft-status-bad: #f3969b;
+  --craft-status-info: #80b2f7;
   --craft-radius-sm: 3px;
   --craft-radius: 4px;
   --craft-radius-lg: 6px;
@@ -261,6 +269,10 @@
   --craft-primary-text: #ffffff;
   --craft-danger: #ec5b62;
   --craft-warning: #e8b046;
+  --craft-status-ok: #253516;
+  --craft-status-warn: #482706;
+  --craft-status-bad: #571a1a;
+  --craft-status-info: #223048;
   --craft-radius-sm: 3px;
   --craft-radius: 4px;
   --craft-radius-lg: 6px;
@@ -327,6 +339,10 @@
   --craft-primary-text: #ffffff;
   --craft-danger: #ec5b62;
   --craft-warning: #e8b046;
+  --craft-status-ok: #436128;
+  --craft-status-warn: #86480b;
+  --craft-status-bad: #9d2f30;
+  --craft-status-info: #405984;
   --craft-radius-sm: 3px;
   --craft-radius: 4px;
   --craft-radius-lg: 6px;
@@ -393,6 +409,10 @@
   --craft-primary-text: #0c0c0e;
   --craft-danger: #f06060;
   --craft-warning: #f0be5a;
+  --craft-status-ok: #85dc6a;
+  --craft-status-warn: #f0be5a;
+  --craft-status-bad: #f27373;
+  --craft-status-info: #78adf6;
   --craft-radius-sm: 6px;
   --craft-radius: 8px;
   --craft-radius-lg: 12px;
@@ -459,6 +479,10 @@
   --craft-primary-text: #fafafc;
   --craft-danger: #d23c3c;
   --craft-warning: #be8214;
+  --craft-status-ok: #496a2b;
+  --craft-status-warn: #934f0c;
+  --craft-status-bad: #9f2f30;
+  --craft-status-info: #415b87;
   --craft-radius-sm: 6px;
   --craft-radius: 8px;
   --craft-radius-lg: 12px;
@@ -525,6 +549,10 @@
   --craft-primary-text: #000000;
   --craft-danger: #a00000;
   --craft-warning: #806000;
+  --craft-status-ok: #3a5522;
+  --craft-status-warn: #763f0a;
+  --craft-status-bad: #8a292a;
+  --craft-status-info: #374d73;
   --craft-radius-sm: 0px;
   --craft-radius: 0px;
   --craft-radius-lg: 0px;
@@ -591,6 +619,10 @@
   --craft-primary-text: #fdf6e3;
   --craft-danger: #dc322f;
   --craft-warning: #b58900;
+  --craft-status-ok: #85dc6a;
+  --craft-status-warn: #c8a842;
+  --craft-status-bad: #ec908f;
+  --craft-status-info: #7fb1f6;
   --craft-radius-sm: 6px;
   --craft-radius: 8px;
   --craft-radius-lg: 12px;
@@ -657,6 +689,10 @@
   --craft-primary-text: #ffffff;
   --craft-danger: #c01c28;
   --craft-warning: #9c6e03;
+  --craft-status-ok: #47672a;
+  --craft-status-warn: #8d4c0c;
+  --craft-status-bad: #9f2f30;
+  --craft-status-info: #415b87;
   --craft-radius-sm: 6px;
   --craft-radius: 9px;
   --craft-radius-lg: 12px;
@@ -723,6 +759,10 @@
   --craft-primary-text: #ffffff;
   --craft-danger: #ff7b63;
   --craft-warning: #f8e45c;
+  --craft-status-ok: #85dc6a;
+  --craft-status-warn: #f8e45c;
+  --craft-status-bad: #ffb4a6;
+  --craft-status-info: #a6c9f9;
   --craft-radius-sm: 6px;
   --craft-radius: 9px;
   --craft-radius-lg: 12px;
@@ -789,6 +829,10 @@
   --craft-primary-text: #ffffff;
   --craft-danger: #aa3240;
   --craft-warning: #994800;
+  --craft-status-ok: #415e26;
+  --craft-status-warn: #81460b;
+  --craft-status-bad: #992d2e;
+  --craft-status-info: #3e5680;
   --craft-radius-sm: 5px;
   --craft-radius: 5px;
   --craft-radius-lg: 6px;
@@ -855,6 +899,10 @@
   --craft-primary-text: #ffffff;
   --craft-danger: #e36f7b;
   --craft-warning: #f47806;
+  --craft-status-ok: #85dc6a;
+  --craft-status-warn: #f5841c;
+  --craft-status-bad: #e88791;
+  --craft-status-info: #78adf6;
   --craft-radius-sm: 5px;
   --craft-radius: 5px;
   --craft-radius-lg: 6px;
@@ -921,6 +969,10 @@
   --craft-primary-text: #ffffff;
   --craft-danger: #faa0ac;
   --craft-warning: #f0c882;
+  --craft-status-ok: #85dc6a;
+  --craft-status-warn: #f0c882;
+  --craft-status-bad: #fbb4bd;
+  --craft-status-info: #a7caf9;
   --craft-radius-sm: 7px;
   --craft-radius: 10px;
   --craft-radius-lg: 14px;
@@ -987,6 +1039,10 @@
   --craft-primary-text: #ffffff;
   --craft-danger: #a62c3e;
   --craft-warning: #8c4800;
+  --craft-status-ok: #426027;
+  --craft-status-warn: #84470b;
+  --craft-status-bad: #9d2f30;
+  --craft-status-info: #3f5883;
   --craft-radius-sm: 7px;
   --craft-radius: 10px;
   --craft-radius-lg: 14px;
@@ -1026,6 +1082,14 @@
   --craft-fs-section: calc(11.5px * var(--craft-font-scale));
   --craft-fs-unit: calc(11px * var(--craft-font-scale));
   --craft-fs-small: calc(10.5px * var(--craft-font-scale));
+}
+
+/* Status tints: the fill behind status text. Declared wherever a theme is, so scoped themes get their own. */
+:root, [data-craft-theme] {
+  --craft-status-ok-soft: color-mix(in srgb, var(--craft-status-ok) 14%, transparent);
+  --craft-status-warn-soft: color-mix(in srgb, var(--craft-status-warn) 14%, transparent);
+  --craft-status-bad-soft: color-mix(in srgb, var(--craft-status-bad) 14%, transparent);
+  --craft-status-info-soft: color-mix(in srgb, var(--craft-status-info) 14%, transparent);
 }
 
 /* --------------------------------------------------------------------------
@@ -1815,6 +1879,45 @@ body.craft-app,
   font-family: var(--craft-font-mono);
   font-size: var(--craft-fs-small);
   color: var(--craft-text-faint);
+}
+/* Rows whose choice needs more than a word: an icon, a second line, or the reason it is unavailable. */
+.craft-menu .craft-menu-item.has-detail {
+  justify-content: flex-start;
+  align-items: flex-start;
+  gap: 8px;
+  height: auto;
+  min-height: 24px;
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+.craft-menu-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.craft-menu-detail {
+  font-size: var(--craft-fs-unit);
+  line-height: 1.4;
+  color: var(--craft-text-dim);
+}
+[data-craft-pro="true"] .craft-menu-item:hover .craft-menu-detail,
+[data-craft-pro="true"] .craft-menu-item.is-highlighted .craft-menu-detail,
+.craft-scope[data-craft-pro="true"] .craft-menu-item:hover .craft-menu-detail,
+.craft-scope[data-craft-pro="true"] .craft-menu-item.is-highlighted .craft-menu-detail {
+  color: inherit;
+}
+.craft-menu-group {
+  padding: 6px 12px 4px;
+  font-size: var(--craft-fs-unit);
+  color: var(--craft-text-dim);
+}
+/* Unavailable, but still readable: the detail line says why. Two classes, so hover and highlight lose. */
+.craft-menu .craft-menu-item.is-disabled,
+.craft-menu .craft-menu-item.is-disabled:hover,
+.craft-menu .craft-menu-item.is-disabled:hover .craft-menu-detail {
+  background-color: transparent;
+  color: var(--craft-text-dim);
+  cursor: default;
 }
 .craft-menu-sep {
   height: 1px;

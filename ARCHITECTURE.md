@@ -623,7 +623,7 @@ count too — "waiting forever" is one of the most common real failure modes.
 | `domain_policy` | typed text that navigates (URLs, `www.`, bare `host.tld⏎`) to a blocked host or, if an allowlist exists, to a host outside it | block |
 | `sensitive_text` | type length over `max_type_length` | block |
 | `sensitive_text` (except in terminals) | destructive shell (`rm -rf`, `mkfs`, `dd if=`, `shutdown`, `git push --force`, `DROP TABLE`, `sudo`) | require approval |
-| `sensitive_text` | card numbers, SSNs, `password=…`, `sk-…` API keys | require approval |
+| `sensitive_text` | card numbers, SSNs, `password=…`, `sk-…` API keys | require approval (§6.6 can change this) |
 | `terminal_command` (terminals) | a command that would run now and looks risky (`rm -r`, `sudo`, `qm stop`, `zfs destroy`, `\| sh`, …), or every command with `approve = "all"` | require approval |
 | `operation_permission` | the levels set on the Schedules page (§6.6) | allow, ask or block |
 
@@ -1066,21 +1066,33 @@ JSON file. `ScheduleService` checks them every 15 seconds and starts what is due
 * **Time** is the server's local time. The 31st means the last day in shorter months.
 * **No overlap.** A schedule whose last run is still going is skipped.
 * **After downtime**, a schedule whose time passed runs once, soon after the start; missed runs do not pile up.
-* **Time limits.** A prompt gets 120 seconds, a session or flow 180. At the limit the run counts as failed. A prompt or
-  flow is stopped, but a **session keeps going** until its own limits end it.
+* **Time limits.** A session or flow runs until its own limits end it. An Antigravity prompt gets 15 minutes.
+* **Conditions.** The model gets the condition together with the task (in a session, through the system prompt), checks it
+  first and answers `Condition not met: …` if it is not true. Such a run counts as completed and is not marked unread. It is
+  the model's judgement, not a rule, and a scripted demo ignores it.
+* **Interrupted runs** end as failed, when the server shuts down or at the next start. They are not repeated, because the
+  task may be half done; the schedule goes on at its next time.
 * **Results** (`ScheduleRun`) link to the chat, session or flow run, and mark the schedule unread.
 
 The same package holds the **per-operation permissions** (`permissions.json`, `GET/PUT /api/permissions`), each *allow*,
-*ask* or *never*. They are read when a session is created, so a change applies to the next one. Nine of the 15 have an
-effect:
+*ask* or *never*. Every one of them is enforced, and a test fails if a new one is not:
 
 | Enforced by | Operations |
 |---|---|
 | `OperationPermissionRule`, before each action | `input::pointer_click`, `input::pointer_drag`, `input::keyboard_type`, `input::keyboard_shortcuts`, `browser::navigate_url` (typed addresses), `browser::fill_forms` (the `browser` computer only) |
-| `ScheduleService`, before a run; only *never* has an effect | `automation::scheduled_chat`, `automation::scheduled_sessions`, `automation::scheduled_flows` |
-| **Nothing yet**: stored and shown only | `browser::submit_external`, `browser::download_files`, `system::terminal_commands`, `system::sensitive_text`, `system::destructive_actions`, `automation::operator_takeover` |
+| `TerminalCommands`, when a command would run | `system::terminal_commands` (every command), `system::destructive_actions` (risky ones) |
+| `SensitiveText`, before typing | `system::sensitive_text`, `system::destructive_actions` |
+| `ScheduleService`, before a run | `automation::scheduled_chat`, `automation::scheduled_sessions`, `automation::scheduled_flows` |
+| `SessionRunner`, before a person or the assistant acts | `automation::operator_takeover` |
 
-Credentials and destructive commands are still covered by the fixed rules in §5.8, whatever the last row is set to.
+The `automation::` ones can only be allowed or never allowed. Guardrails read the levels when a session is created, the
+others at the moment they apply. `approve = "all"` in `machines.toml` still asks before every command on that machine.
+
+There is no switch for submitting forms or for downloads: on a screenshot, those are clicks like any other.
+
+`permissions.json` has a version since the `system::` levels and takeover took effect. In an older file those were shown
+but ignored, so only a chosen *never* is kept. The old default *never* for destructive commands becomes *ask*, which is what
+it did in practice.
 
 ### 6.7 The assistant panel (`server/chat.py`)
 
@@ -1307,7 +1319,7 @@ the chat's `Activity`) is memoised and is not drawn again for it.
 * **Evals page** — suites with their tasks and verifiers, run controls, run
   history and per-task results linking back to sessions.
 * **Shell and styling** — built on the **Craft Design System** (`web/public/vendor/craft-ds/`,
-  v0.16.0, hash-pinned in `craft-ds.json` and documented in `docs/DESIGN.md` and
+  v0.17.0, hash-pinned in `craft-ds.json` and documented in `docs/DESIGN.md` and
   `docs/DECISIONS.md`) with one project stylesheet (`web/src/styles/`, no
   third-party UI or animation libraries). `web/index.html` loads `craft-ds.css`,
   `tokens-data.js`, `icons.js`, and `craft-ds.js`, and `web/src/lib/appearance.ts`
@@ -1446,8 +1458,8 @@ markdown report.
 Tests mostly replace what is outside the program: `fake_adb.py`, `fake_ls.py` (Antigravity), a stand-in `docker`, and canned
 HTTP answers for model APIs and machines. The X11 driver runs on a real Xvfb.
 
-GitHub Actions runs two workflows: the iPhone app's build and tests (when `ios/` changes) and the design system check. **The
-Python tests do not run there**, so run `make check` before you merge.
+GitHub Actions runs three workflows: `tests.yml` (`make check`, the console build and the simulated eval), `ios.yml` (the
+iPhone app's build and tests, when `ios/` changes) and `craft-ds.yml` (the design system check).
 
 ## 12. Reliability playbook
 
@@ -1601,15 +1613,9 @@ damage, and isolation limits what can be reached.
 
 ## 15. Known limitations and roadmap
 
-* **A schedule's condition is not evaluated.** It is stored and shown ("Tracking"),
-  but the schedule runs at its time regardless, and the plan does not include it.
-* **Six permissions have no effect** (§6.6), among them *Execute terminal or shell
-  commands* and *Run destructive commands*, which the console shows as *never*.
-* **Scheduled sessions count as failed after 180 seconds**, with an empty reason,
-  although the session goes on. The default limit of a session is 900 seconds.
-* A schedule run that was going when the server stopped stays `running` in its record.
+* **A schedule's condition is judged by the model** (§6.6); nothing checks its answer.
+* A scheduled Antigravity prompt counts as completed when Antigravity is not running; its summary says so.
 * An approval request does not reach a locked phone; there are no push notifications.
-* The Python tests do not run in CI.
 * **No hardware-virtualised VM** on the dev machine (no KVM/QEMU): `browser`
   isolation is process- and display-level, not kernel-level. The daemon
   protocol is VM-agnostic; a Firecracker/QEMU backend would plug in exactly
@@ -1660,6 +1666,7 @@ damage, and isolation limits what can be reached.
 | an action | `actions.py`, `computer_tool_schema`, a handler in `input.py`, the daemon's drivers | decide whether it belongs in `MUTATING_KINDS`; check the guardrails |
 | a model provider | a `ModelClient` that translates to and from the canonical transcript, then `providers.py` | keep the provider's quirks inside `create()` |
 | a guardrail | a class with `check()`, added in `GuardrailPolicy.default` | overrides may only tighten |
+| a permission | the code that enforces it, then `PERMISSION_CATALOG` in `schedules/spec.py` | `levels`, if nobody can be asked |
 | an event | `EventType`, the table in §7.1, both timelines (`timeline.ts`, `Timeline.swift`) | leave out what a person typed |
 | an API field | the server, `web/src/types.ts` and `ios/ComputerUse/Core/Models.swift` | refresh the iOS fixtures |
 | a flow node | `flows/spec.py` and a runtime in `flows/engine.py` | the editor draws itself from the catalog |

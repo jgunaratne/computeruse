@@ -15,11 +15,13 @@ from typing import Any
 
 from computeruse.schedules.spec import (
     ID_RE,
-    PermissionLevel,
     Schedule,
     ScheduleRun,
     default_permissions,
+    supported_levels,
 )
+
+PERMISSIONS_VERSION = 2
 
 
 def _write_json(path: Path, data: Any) -> None:
@@ -118,7 +120,7 @@ class ScheduleStore:
         except ValueError:
             return None
 
-    def list_runs(self, schedule_id: str | None = None, limit: int = 30) -> list[ScheduleRun]:
+    def list_runs(self, schedule_id: str | None = None, limit: int | None = 30) -> list[ScheduleRun]:
         runs: list[ScheduleRun] = []
         for path in self.runs_dir.glob("*.json") if self.runs_dir.exists() else []:
             data = _read_json(path)
@@ -136,22 +138,25 @@ class ScheduleStore:
     # -- permissions ---------------------------------------------------------------------------------
 
     def load_permissions(self) -> dict[str, str]:
-        defaults = default_permissions()
         saved = _read_json(self.permissions_path)
         if not isinstance(saved, dict):
-            return defaults
-        valid_levels = {lvl.value for lvl in PermissionLevel}
-        for k, v in saved.items():
-            if k in defaults and v in valid_levels:
-                defaults[k] = v
-        return defaults
+            return default_permissions()
+        if "version" not in saved:
+            # These four were shown but not enforced before version 2, so what the file says was never in effect. Keep
+            # only a "deny" that someone chose; "deny" was the default for destructive actions, which in fact asked.
+            for key in ("system::terminal_commands", "system::sensitive_text", "automation::operator_takeover"):
+                if saved.get(key) != "deny":
+                    saved.pop(key, None)
+            saved.pop("system::destructive_actions", None)
+        return self._merged(saved)
+
+    @staticmethod
+    def _merged(values: dict[str, str]) -> dict[str, str]:
+        """The defaults, with every valid value of `values` in their place."""
+        levels = supported_levels()
+        return {k: values[k] if values.get(k) in levels[k] else default for k, default in default_permissions().items()}
 
     def save_permissions(self, perms: dict[str, str]) -> dict[str, str]:
-        defaults = default_permissions()
-        valid_levels = {lvl.value for lvl in PermissionLevel}
-        merged = dict(defaults)
-        for k, v in perms.items():
-            if k in merged and v in valid_levels:
-                merged[k] = v
-        _write_json(self.permissions_path, merged)
+        merged = self._merged(perms)
+        _write_json(self.permissions_path, {"version": PERMISSIONS_VERSION, **merged})
         return merged

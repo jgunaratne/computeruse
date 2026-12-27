@@ -155,7 +155,7 @@
 /* Node colours follow Craft DS layer-swatch roles. */
 .nt-goal,
 .nt-output {
-  --node-color: var(--cu-info);
+  --node-color: var(--cu-info-dot);
 }
 .nt-computer {
   --node-color: var(--cu-node-computer);
@@ -306,12 +306,12 @@ body.flow-dragging {
   box-shadow: 0 0 0 2px var(--craft-accent), var(--craft-popup-shadow);
 }
 .flow-node.st-running {
-  border-color: var(--cu-ok);
-  box-shadow: 0 0 0 1.5px var(--cu-ok), var(--craft-popup-shadow);
+  border-color: var(--cu-ok-dot);
+  box-shadow: 0 0 0 1.5px var(--cu-ok-dot), var(--craft-popup-shadow);
 }
 .flow-node.st-error {
-  border-color: var(--cu-bad);
-  box-shadow: 0 0 0 1.5px var(--cu-bad), var(--craft-popup-shadow);
+  border-color: var(--cu-bad-dot);
+  box-shadow: 0 0 0 1.5px var(--cu-bad-dot), var(--craft-popup-shadow);
 }
 .flow-node.selected.st-running,
 .flow-node.selected.st-error {
@@ -394,20 +394,20 @@ body.flow-dragging .flow-node-head {
   background: var(--cu-fill-2);
 }
 .flow-status-dot.st-waiting {
-  background: var(--cu-warn);
+  background: var(--cu-warn-dot);
 }
 .flow-status-dot.st-running {
-  background: var(--cu-ok);
+  background: var(--cu-ok-dot);
   animation: pulse 1.4s ease-in-out infinite;
 }
 .flow-status-dot.st-done {
-  background: var(--cu-ok);
+  background: var(--cu-ok-dot);
 }
 .flow-status-dot.st-stopped {
-  background: var(--cu-warn);
+  background: var(--cu-warn-dot);
 }
 .flow-status-dot.st-error {
-  background: var(--cu-bad);
+  background: var(--cu-bad-dot);
 }
 .flow-status-dot.st-muted {
   background: transparent;

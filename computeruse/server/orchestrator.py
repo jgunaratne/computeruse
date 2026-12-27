@@ -77,14 +77,17 @@ class Orchestrator:
         terminal = None
         if isinstance(computer, TerminalComputer):
             machine = self.registry.machine(backend)
-            terminal = TerminalCommands(computer.current_line, ask_always=bool(machine) and machine.options.get("approve") == "all")
+            terminal = TerminalCommands(
+                computer.current_line, ask_always=bool(machine) and machine.options.get("approve") == "all",
+                commands=self.schedules.operation_level("system::terminal_commands"),
+                destructive=self.schedules.operation_level("system::destructive_actions"))
         return GuardrailPolicy.default(
             blocked_keys=[*s.blocked_keys, *o.get("blocked_keys", [])],
             desktop_blocked_keys=s.mac_blocked_keys if kind == "mac" else s.desktop_blocked_keys,
             allowed_domains=allowed,
             blocked_domains=[*s.blocked_domains, *o.get("blocked_domains", [])],
             max_type_length=min(s.max_type_length, int(o.get("max_type_length") or s.max_type_length)),
-            operation_permissions=self.schedules._permissions,
+            operation_permissions=self.schedules.permission_values(),
             terminal=terminal,
         )
 

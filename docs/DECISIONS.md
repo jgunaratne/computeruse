@@ -73,3 +73,19 @@ Numbered, append-only. Context / Decision / Consequences. Read before re-decidin
 **Decision.** Use the ordinary technical word when there is one (host, VM, SSH shell, persistent profile, cookies, step limit), name the setting or file to change (`.env`, `machines.toml`), and say plainly when something is not isolated. Keep internal terms (harness, backend, operator) out, and keep sentences short.
 
 **Consequences.** Error messages say which variable or program is missing. The iPhone app follows the same rule.
+
+## 10. Status colours and two-line menu rows come from the kit (v0.17.0)
+
+**Context.** The console mapped its own status colours onto the kit's label swatches and restyled a menu row for `Picker` (#7). Some of those colours were below 4.5:1 as text. Craft DS 0.17.0 has both.
+
+**Decision.** `--cu-ok/warn/bad/info` and their `-soft` tints are `--craft-status-*`. `Picker` uses `.craft-menu-item.has-detail`, `.craft-menu-group` and `.is-disabled`; it keeps its behaviour and the check column. Dots, bars and borders use `--cu-*-dot`: in the mid-grey theme the text tones are so pale that a "failed" dot looked white.
+
+**Consequences.** Status text is readable in all 14 themes. Every status that is shown as a dot has a word beside it.
+
+## 11. No permission without the code that enforces it
+
+**Context.** Six of the 15 permissions on the Schedules page did nothing. One showed *Never allow* for destructive commands, which in fact asked.
+
+**Decision.** Enforce four of them and remove two, submitting forms and downloads, which cannot be told from other clicks. The defaults say what already happened: ask before risky commands and credentials, allow other terminal commands.
+
+**Consequences.** `test_every_permission_is_enforced_somewhere` fails for a switch without code behind it. An operation names the levels it supports, so *Ask every time* is not offered where nobody can be asked.

@@ -2,9 +2,15 @@
 
 from __future__ import annotations
 
+import json
+import time
+from pathlib import Path
+
+import pytest
 from fake_ls import ENDPOINT, MODELS, FakeLS, planner
 from fastapi.testclient import TestClient
 
+import computeruse
 from computeruse.agent import providers
 from computeruse.agent.antigravity import parse_model_configs
 from computeruse.agent.guardrails import Decision, GuardrailContext, OperationPermissionRule
@@ -13,12 +19,15 @@ from computeruse.config import Settings
 from computeruse.schedules.spec import (
     Schedule,
     ScheduleFrequency,
+    ScheduleRun,
     ScheduleStatus,
     ScheduleTrigger,
     compute_next_run,
     describe_trigger,
     schedule_badge,
+    supported_levels,
 )
+from computeruse.schedules.store import ScheduleStore
 from computeruse.server.app import create_app
 
 
@@ -226,3 +235,112 @@ def test_granular_permissions_api_and_guardrail_rule(tmp_path, monkeypatch) -> N
     assert rule.check(Drag(start_coordinate=(0, 0), coordinate=(50, 50)), ctx).decision == Decision.REQUIRE_APPROVAL
     assert rule.check(TypeText(text="https://example.com\n"), ctx).decision == Decision.BLOCK
     assert rule.check(KeyPress(text="ctrl+l"), ctx).decision == Decision.REQUIRE_APPROVAL
+
+
+def _put(c: TestClient, **body):
+    return c.put("/api/permissions", json=body)
+
+
+def test_every_permission_is_enforced_somewhere() -> None:
+    """A switch that does nothing is worse than none: each key must appear in the code that checks it."""
+    root = Path(computeruse.__file__).parent
+    code = "".join((root / f).read_text() for f in (
+        "agent/guardrails.py", "schedules/engine.py", "server/runner.py", "server/orchestrator.py"))
+    assert [key for key in supported_levels() if key not in code] == []
+
+
+def test_levels_an_operation_does_not_support_are_refused(tmp_path, monkeypatch) -> None:
+    with _client(tmp_path, monkeypatch) as c:
+        assert _put(c, updates={"automation::scheduled_flows": "ask"}).status_code == 400
+        assert _put(c, category_id="automation", level="ask").status_code == 400
+        automation = _put(c, category_id="automation", level="deny").json()["categories"][-1]
+        assert automation["level"] == "deny"
+        assert automation["operations"][0]["levels"] == ["allow", "deny"]
+
+
+def test_takeover_can_be_denied(tmp_path, monkeypatch) -> None:
+    with _client(tmp_path, monkeypatch) as c:
+        _put(c, updates={"automation::operator_takeover": "deny"})
+        session = c.post("/api/sessions", json={
+            "demo_task": "simulated-basics/calc_multiply", "model": "scripted", "start_paused": True}).json()
+        refused = c.post(f"/api/sessions/{session['id']}/control", json={"command": "take_control"})
+        assert refused.status_code == 409
+        assert "Never allow" in refused.json()["detail"]
+        c.post(f"/api/sessions/{session['id']}/control", json={"command": "cancel"})
+
+
+@pytest.mark.parametrize("saved, now", [
+    # What an older version wrote as defaults: shown, but never in effect. It must not start blocking commands.
+    ({"system::destructive_actions": "deny", "system::terminal_commands": "ask", "system::sensitive_text": "ask"},
+     {"system::destructive_actions": "ask", "system::terminal_commands": "allow", "system::sensitive_text": "ask"}),
+    # Loosening that had no effect must not take effect by itself either. A chosen "never" is kept.
+    ({"system::sensitive_text": "allow", "system::terminal_commands": "deny", "input::pointer_drag": "ask"},
+     {"system::sensitive_text": "ask", "system::terminal_commands": "deny", "input::pointer_drag": "ask"}),
+    ({"version": 2, "system::sensitive_text": "allow", "system::destructive_actions": "deny", "browser::download_files": "ask"},
+     {"system::sensitive_text": "allow", "system::destructive_actions": "deny"}),
+])
+def test_saved_permissions_from_older_versions(tmp_path, saved, now) -> None:
+    (tmp_path / "permissions.json").write_text(json.dumps(saved))
+    store = ScheduleStore(tmp_path)
+    loaded = store.load_permissions()
+    assert now.items() <= loaded.items()
+    assert set(loaded) == set(supported_levels())
+    store.save_permissions(loaded)
+    assert store.load_permissions() == loaded
+
+
+def _session_schedule(c: TestClient, **extra) -> str:
+    return c.post("/api/schedules", json={
+        "title": "Check", "plan": "Look at the page", "target_kind": "session", "backend": "simulated",
+        "demo_task": "simulated-basics/calc_multiply", **extra}).json()["id"]
+
+
+def test_a_long_session_is_waited_for(tmp_path, monkeypatch) -> None:
+    with _client(tmp_path, monkeypatch) as c:
+        orch, limits = c.app.state.orch, []
+        wait = orch.wait
+
+        async def recording(session_id, timeout=None):
+            limits.append(timeout)
+            return await wait(session_id, timeout)
+
+        orch.wait = recording
+        assert c.post(f"/api/schedules/{_session_schedule(c)}/run?wait=true").json()["run"]["status"] == "completed"
+        assert limits == [None]
+
+
+@pytest.mark.parametrize("reply, unread", [("**Condition not met:** the site is up.", False), ("The site is down.", True)])
+def test_the_model_is_told_the_condition_and_can_decline(tmp_path, monkeypatch, reply, unread) -> None:
+    with _client(tmp_path, monkeypatch) as c:
+        orch = c.app.state.orch
+        sid = _session_schedule(c, trigger={"frequency": "daily", "condition": "the site is down"})
+        wait = orch.wait
+
+        async def with_reply(session_id, timeout=None):
+            record = await wait(session_id, timeout)
+            record.metadata["final_text"] = reply
+            return record
+
+        orch.wait = with_reply
+        done = c.post(f"/api/schedules/{sid}/run?wait=true").json()
+        runner = orch.runners[done["run"]["session_id"]]
+        assert "only if this condition is true: the site is down" in runner.config.system_prompt_extra
+        assert runner.record.task == "Look at the page"
+        assert done["schedule"]["unread"] is unread
+        assert done["run"]["summary"].startswith("Condition not met") is not unread
+
+
+def test_runs_a_stopped_server_left_open_are_closed_and_not_repeated(tmp_path, monkeypatch) -> None:
+    now = time.time()
+    store = ScheduleStore(tmp_path)
+    for sid, frequency in (("daily", "daily"), ("once", "once")):
+        store.save(Schedule(id=sid, title="t", plan="p", target_kind="session", trigger=ScheduleTrigger(frequency=frequency),
+                            created_at=now, updated_at=now, next_run_at=now - 60))
+        store.save_run(ScheduleRun(id=f"run-{sid}", schedule_id=sid, schedule_title="t", target_kind="session",
+                                   started_at=now - 60))
+    with _client(tmp_path, monkeypatch) as c:
+        daily, once = (c.get(f"/api/schedules/{sid}").json() for sid in ("daily", "once"))
+        assert daily["last_run"]["status"] == "failed"
+        assert "server stopped" in daily["last_run"]["error"]
+        assert daily["next_run_at"] > now
+        assert once["status"] == "completed"

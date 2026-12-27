@@ -28,7 +28,7 @@ export function Permissions({
         <div>
           <h2>Agent permissions</h2>
           <p className="small dim" style={{ margin: "2px 0 0" }}>
-            Per operation: allow, ask for approval, or deny.
+            What the agent may do by itself. Schedules and takeover follow a change at once, sessions from the next one on.
           </p>
         </div>
         <button type="button" className="craft-btn-compact btn sm ghost" onClick={() => onUpdate({ reset: true }, "Reset all operation permissions to defaults")}>
@@ -52,10 +52,10 @@ export function Permissions({
   );
 }
 
-function LevelOptions() {
-  return Object.entries(LEVELS).map(([level, label]) => (
+function LevelOptions({ levels }: { levels: PermissionLevel[] }) {
+  return levels.map((level) => (
     <option key={level} value={level}>
-      {label}
+      {LEVELS[level]}
     </option>
   ));
 }
@@ -73,6 +73,7 @@ function PermissionCategoryCard({
   onUpdateOperation: (key: string, level: PermissionLevel) => void;
   onUpdateCategory: (categoryId: string, level: PermissionLevel) => void;
 }) {
+  const offered = (Object.keys(LEVELS) as PermissionLevel[]).filter((level) => category.operations.some((op) => op.levels.includes(level)));
   return (
     <div className="craft-panel card perm-card">
       <div className="perm-card-head">
@@ -114,7 +115,7 @@ function PermissionCategoryCard({
                 ⋯ Custom
               </option>
             )}
-            <LevelOptions />
+            <LevelOptions levels={offered} />
           </select>
         </div>
       </div>
@@ -134,7 +135,7 @@ function PermissionCategoryCard({
                   aria-label={`${op.label} permission`}
                   onChange={(e) => onUpdateOperation(op.key, e.target.value as PermissionLevel)}
                 >
-                  <LevelOptions />
+                  <LevelOptions levels={op.levels} />
                 </select>
               </div>
             ))}

@@ -768,6 +768,8 @@ export interface PermissionOperation {
   description: string;
   default: PermissionLevel;
   level: PermissionLevel;
+  /** What it can be set to: nobody can be asked about a scheduled run. */
+  levels: PermissionLevel[];
 }
 
 export interface SamplePrompt {

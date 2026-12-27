@@ -181,7 +181,7 @@ async def checks(page: Page, base: str, out: Path, check) -> None:
     await page.js("document.querySelector('#backend').click()")
     await asyncio.sleep(0.3)
     check(await page.js("!!document.querySelector('.picker-menu:popover-open')"), "picker: opens in the top layer")
-    check(await page.js("[...document.querySelectorAll('.picker-item.is-off')].every(e => e.querySelector('.picker-detail')?.textContent)"),
+    check(await page.js("[...document.querySelectorAll('.picker-item.is-disabled')].every(e => e.querySelector('.picker-detail')?.textContent)"),
           "picker: computers that can't be used say why")
     await shot("picker")
     await page.js("document.querySelector('#backend').focus()")

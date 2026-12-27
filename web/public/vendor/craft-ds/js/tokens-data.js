@@ -2,7 +2,7 @@
 window.CRAFT_DS_SPEC = {
   "name": "Craft Design System (craft-ds)",
   "source": "PhotoCraft (crates/ui-egui/src/theme.rs, widgets.rs, panels.rs, docs/ui-design.md)",
-  "version": "0.16.0",
+  "version": "0.17.0",
   "defaultTheme": "proMedium",
   "typography": {
     "families": {
@@ -238,7 +238,11 @@ window.CRAFT_DS_SPEC = {
       "caption_close_text": "#ffffff",
       "scrim": "rgba(0, 0, 0, 0.4314)",
       "field_selection": "#606060",
-      "knob_outline": "#282828"
+      "knob_outline": "#282828",
+      "status_ok": "#85dc6a",
+      "status_warn": "#e8b046",
+      "status_bad": "#f3969b",
+      "status_info": "#80b2f7"
     },
     {
       "id": "proMedium",
@@ -285,7 +289,11 @@ window.CRAFT_DS_SPEC = {
       "caption_close_text": "#ffffff",
       "scrim": "rgba(0, 0, 0, 0.4314)",
       "field_selection": "#606060",
-      "knob_outline": "#282828"
+      "knob_outline": "#282828",
+      "status_ok": "#cdf1c2",
+      "status_warn": "#f7e5c2",
+      "status_bad": "#fbe0e1",
+      "status_info": "#d9e8fc"
     },
     {
       "id": "proLightGray",
@@ -332,7 +340,11 @@ window.CRAFT_DS_SPEC = {
       "caption_close_text": "#ffffff",
       "scrim": "rgba(0, 0, 0, 0.4314)",
       "field_selection": "#c9c9c9",
-      "knob_outline": "#282828"
+      "knob_outline": "#282828",
+      "status_ok": "#253516",
+      "status_warn": "#482706",
+      "status_bad": "#571a1a",
+      "status_info": "#223048"
     },
     {
       "id": "proLight",
@@ -379,7 +391,11 @@ window.CRAFT_DS_SPEC = {
       "caption_close_text": "#ffffff",
       "scrim": "rgba(0, 0, 0, 0.4314)",
       "field_selection": "#c9c9c9",
-      "knob_outline": "#282828"
+      "knob_outline": "#282828",
+      "status_ok": "#436128",
+      "status_warn": "#86480b",
+      "status_bad": "#9d2f30",
+      "status_info": "#405984"
     },
     {
       "id": "studio",
@@ -426,7 +442,11 @@ window.CRAFT_DS_SPEC = {
       "caption_close_text": "#ffffff",
       "scrim": "rgba(0, 0, 0, 0.4314)",
       "field_selection": "rgba(139, 124, 246, 0.1804)",
-      "knob_outline": "none"
+      "knob_outline": "none",
+      "status_ok": "#85dc6a",
+      "status_warn": "#f0be5a",
+      "status_bad": "#f27373",
+      "status_info": "#78adf6"
     },
     {
       "id": "studioLight",
@@ -473,7 +493,11 @@ window.CRAFT_DS_SPEC = {
       "caption_close_text": "#ffffff",
       "scrim": "rgba(0, 0, 0, 0.4314)",
       "field_selection": "rgba(108, 92, 231, 0.1412)",
-      "knob_outline": "#60606a"
+      "knob_outline": "#60606a",
+      "status_ok": "#496a2b",
+      "status_warn": "#934f0c",
+      "status_bad": "#9f2f30",
+      "status_info": "#415b87"
     },
     {
       "id": "classic",
@@ -520,7 +544,11 @@ window.CRAFT_DS_SPEC = {
       "caption_close_text": "#ffffff",
       "scrim": "rgba(0, 0, 0, 0.4314)",
       "field_selection": "#0a246a",
-      "knob_outline": "#404040"
+      "knob_outline": "#404040",
+      "status_ok": "#3a5522",
+      "status_warn": "#763f0a",
+      "status_bad": "#8a292a",
+      "status_info": "#374d73"
     },
     {
       "id": "solarizedDark",
@@ -567,7 +595,11 @@ window.CRAFT_DS_SPEC = {
       "caption_close_text": "#fdf6e3",
       "scrim": "rgba(0, 0, 0, 0.4314)",
       "field_selection": "rgba(38, 139, 210, 0.1804)",
-      "knob_outline": "none"
+      "knob_outline": "none",
+      "status_ok": "#85dc6a",
+      "status_warn": "#c8a842",
+      "status_bad": "#ec908f",
+      "status_info": "#7fb1f6"
     },
     {
       "id": "adwaita",
@@ -614,7 +646,11 @@ window.CRAFT_DS_SPEC = {
       "caption_close_text": "#323236",
       "scrim": "rgba(0, 0, 0, 0.4314)",
       "field_selection": "rgba(53, 132, 228, 0.1569)",
-      "knob_outline": "#646468"
+      "knob_outline": "#646468",
+      "status_ok": "#47672a",
+      "status_warn": "#8d4c0c",
+      "status_bad": "#9f2f30",
+      "status_info": "#415b87"
     },
     {
       "id": "adwaitaDark",
@@ -661,7 +697,11 @@ window.CRAFT_DS_SPEC = {
       "caption_close_text": "#ffffff",
       "scrim": "rgba(0, 0, 0, 0.4314)",
       "field_selection": "rgba(53, 132, 228, 0.2353)",
-      "knob_outline": "none"
+      "knob_outline": "none",
+      "status_ok": "#85dc6a",
+      "status_warn": "#f8e45c",
+      "status_bad": "#ffb4a6",
+      "status_info": "#a6c9f9"
     },
     {
       "id": "breezeLight",
@@ -708,7 +748,11 @@ window.CRAFT_DS_SPEC = {
       "caption_close_text": "#ffffff",
       "scrim": "rgba(0, 0, 0, 0.4314)",
       "field_selection": "rgba(58, 172, 232, 0.1882)",
-      "knob_outline": "#363f48"
+      "knob_outline": "#363f48",
+      "status_ok": "#415e26",
+      "status_warn": "#81460b",
+      "status_bad": "#992d2e",
+      "status_info": "#3e5680"
     },
     {
       "id": "breezeDark",
@@ -755,7 +799,11 @@ window.CRAFT_DS_SPEC = {
       "caption_close_text": "#ffffff",
       "scrim": "rgba(0, 0, 0, 0.4314)",
       "field_selection": "rgba(58, 172, 232, 0.1569)",
-      "knob_outline": "none"
+      "knob_outline": "none",
+      "status_ok": "#85dc6a",
+      "status_warn": "#f5841c",
+      "status_bad": "#e88791",
+      "status_info": "#78adf6"
     },
     {
       "id": "softDark",
@@ -802,7 +850,11 @@ window.CRAFT_DS_SPEC = {
       "caption_close_text": "#ffffff",
       "scrim": "rgba(0, 0, 0, 0.3922)",
       "field_selection": "rgba(138, 154, 232, 0.1882)",
-      "knob_outline": "none"
+      "knob_outline": "none",
+      "status_ok": "#85dc6a",
+      "status_warn": "#f0c882",
+      "status_bad": "#fbb4bd",
+      "status_info": "#a7caf9"
     },
     {
       "id": "softLight",
@@ -849,7 +901,11 @@ window.CRAFT_DS_SPEC = {
       "caption_close_text": "#ffffff",
       "scrim": "rgba(0, 0, 0, 0.3529)",
       "field_selection": "rgba(110, 128, 216, 0.1725)",
-      "knob_outline": "#3e3c4c"
+      "knob_outline": "#3e3c4c",
+      "status_ok": "#426027",
+      "status_warn": "#84470b",
+      "status_bad": "#9d2f30",
+      "status_info": "#3f5883"
     }
   ],
   "layerLabelColors": [

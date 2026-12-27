@@ -129,16 +129,23 @@ export function TriggerFields({ draft, setDraft }: { draft: ScheduleDraft; setDr
         </label>
       )}
 
-      <label className="field">
-        <span className="label craft-pro-colon">Condition (optional)</span>
+      <div className="field">
+        <label className="label craft-pro-colon" htmlFor="schedule-condition">
+          Only if (optional)
+        </label>
         <input
+          id="schedule-condition"
+          aria-describedby="schedule-condition-hint"
           className="input"
           type="text"
-          placeholder="e.g. Only alert when a check fails or layout changes"
+          placeholder="e.g. the status page shows an outage"
           value={trigger.condition}
           onChange={(e) => set({ condition: e.target.value })}
         />
-      </label>
+        <span id="schedule-condition-hint" className="small dim">
+          The agent checks this first at each run, and stops if it is not true.
+        </span>
+      </div>
 
       {trigger.frequency !== "once" && (
         <div className="field">

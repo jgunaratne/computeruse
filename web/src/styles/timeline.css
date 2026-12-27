@@ -140,15 +140,15 @@
   font-weight: 600;
 }
 .note.warn {
-  border-left-color: var(--cu-warn);
+  border-left-color: var(--cu-warn-dot);
   color: var(--cu-warn);
 }
 .note.error {
-  border-left-color: var(--cu-bad);
+  border-left-color: var(--cu-bad-dot);
   color: var(--cu-bad);
 }
 .note.user {
-  border-left-color: var(--cu-info);
+  border-left-color: var(--cu-info-dot);
   color: var(--cu-info);
 }
 .note .b {
@@ -165,10 +165,10 @@
   background: var(--cu-fill);
 }
 .ended.ok {
-  border-left-color: var(--cu-ok);
+  border-left-color: var(--cu-ok-dot);
 }
 .ended.bad {
-  border-left-color: var(--cu-bad);
+  border-left-color: var(--cu-bad-dot);
 }
 .ended .final {
   margin-top: 6px;

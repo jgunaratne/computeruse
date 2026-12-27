@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import time
 import uuid
 from typing import TYPE_CHECKING, Any
@@ -24,6 +25,7 @@ from computeruse.schedules.spec import (
     compute_next_run,
     default_permissions,
     describe_trigger,
+    supported_levels,
 )
 from computeruse.schedules.store import ScheduleStore
 
@@ -31,6 +33,10 @@ if TYPE_CHECKING:
     from computeruse.server.orchestrator import Orchestrator
 
 log = logging.getLogger("computeruse.schedules")
+
+PROMPT_LIMIT_S = 15 * 60  # an Antigravity prompt has no limit of its own; sessions and flows do
+NOT_MET = "Condition not met"
+_NOT_MET_RE = re.compile(rf"^\W*{NOT_MET}", re.I | re.M)
 
 
 class ScheduleError(Exception):
@@ -53,6 +59,7 @@ class ScheduleService:
 
     def start_ticker(self, interval_s: float = 15.0) -> None:
         if self._ticker_task is None or self._ticker_task.done():
+            self._close_interrupted()
             self._ticker_task = asyncio.create_task(self._ticker_loop(interval_s), name="schedule-ticker")
 
     async def _ticker_loop(self, interval_s: float) -> None:
@@ -92,9 +99,18 @@ class ScheduleService:
             except asyncio.CancelledError:
                 pass
             self._ticker_task = None
-        for task in list(self.active_tasks.values()):
+        tasks = list(self.active_tasks.values())
+        for task in tasks:
             task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
         self.active_tasks.clear()
+
+    def _close_interrupted(self) -> None:
+        """Runs a previous server left open, for example because it was killed. They are not started again: the task
+        may be half done. The schedule goes on at its next time."""
+        for run in self.store.list_runs(limit=None):
+            if run.status == "running":
+                self._close(run, "failed", "the server stopped before this run finished")
 
     # -- catalog & permissions -----------------------------------------------------------------------
 
@@ -128,10 +144,7 @@ class ScheduleService:
             for op in cat["operations"]:
                 lvl = self._permissions.get(op["key"], op["default"])
                 levels.add(lvl)
-                ops.append({
-                    **op,
-                    "level": lvl,
-                })
+                ops.append({**op, "level": lvl, "levels": supported_levels()[op["key"]]})
             cat_level = next(iter(levels)) if len(levels) == 1 else "custom"
             categories.append({
                 "id": cat["id"],
@@ -155,32 +168,34 @@ class ScheduleService:
         level: str | None = None,
         reset: bool = False,
     ) -> dict[str, Any]:
-        valid_levels = {lvl.value for lvl in PermissionLevel}
+        supported = supported_levels()
         if reset:
             self._permissions = self.store.save_permissions(default_permissions())
             return self.get_permissions()
 
         next_perms = dict(self._permissions)
         if category_id and level:
-            if level not in valid_levels:
-                raise ScheduleError(400, f"invalid permission level {level!r}")
             cat = next((c for c in PERMISSION_CATALOG if c["id"] == category_id), None)
             if cat is None:
                 raise ScheduleError(404, f"unknown permission category {category_id!r}")
-            for op in cat["operations"]:
-                next_perms[op["key"]] = level
+            keys = [op["key"] for op in cat["operations"] if level in supported[op["key"]]]
+            if not keys:
+                raise ScheduleError(400, f"{cat['title']} cannot be set to {level!r}")
+            next_perms.update(dict.fromkeys(keys, level))
 
         if updates:
-            defaults = default_permissions()
             for k, v in updates.items():
-                if k not in defaults:
+                if k not in supported:
                     raise ScheduleError(400, f"unknown operation key {k!r}")
-                if v not in valid_levels:
-                    raise ScheduleError(400, f"invalid permission level {v!r}")
+                if v not in supported[k]:
+                    raise ScheduleError(400, f"{k} cannot be set to {v!r}; use {' or '.join(supported[k])}")
                 next_perms[k] = v
 
         self._permissions = self.store.save_permissions(next_perms)
         return self.get_permissions()
+
+    def permission_values(self) -> dict[str, str]:
+        return dict(self._permissions)
 
     def operation_level(self, key: str) -> str:
         return self._permissions.get(key, PermissionLevel.ALLOW.value)
@@ -348,7 +363,6 @@ class ScheduleService:
         return run
 
     async def _execute_run(self, schedule_id: str, run: ScheduleRun) -> ScheduleRun:
-        t0 = time.perf_counter()
         sched = self.store.get(schedule_id)
         if sched is None:
             run.status = "failed"
@@ -369,25 +383,29 @@ class ScheduleService:
                 if self.operation_level("automation::scheduled_flows") == PermissionLevel.DENY.value:
                     raise RuntimeError("Scheduled multi-agent flows are blocked by tool permissions (Never allow)")
                 await self._run_flow(sched, run)
-            run.status = "completed"
+        except asyncio.CancelledError:
+            self._close(run, "failed", "stopped before it finished: the server was shut down or the schedule deleted")
+            raise
         except Exception as e:  # noqa: BLE001
-            log.warning("scheduled run %s (%s) failed: %s", run.id, sched.title, e)
-            run.status = "failed"
-            run.error = str(e)
-            if not run.summary or run.summary.startswith("Starting"):
-                run.summary = f"Failed: {e}"
+            log.warning("scheduled run %s (%s) failed: %s", run.id, sched.title, e or type(e).__name__)
+            return self._close(run, "failed", str(e) or type(e).__name__)
+        return self._close(run, "completed")
 
+    def _close(self, run: ScheduleRun, status: str, error: str | None = None) -> ScheduleRun:
+        """Record how a run ended, and when its schedule is due next."""
         ended = time.time()
-        run.ended_at = ended
-        run.duration_ms = int((time.perf_counter() - t0) * 1000)
+        run.status, run.error, run.ended_at = status, error, ended
+        run.duration_ms = int((ended - run.started_at) * 1000)
+        if error and (not run.summary or run.summary.startswith("Starting")):
+            run.summary = f"Failed: {error}"
         self.store.save_run(run)
 
-        latest = self.store.get(schedule_id)
+        latest = self.store.get(run.schedule_id)
         if latest is not None:
             latest.last_run = run
             latest.last_run_at = ended
             latest.run_count += 1
-            latest.unread = True
+            latest.unread = not _NOT_MET_RE.match(run.summary)  # nothing happened that is worth a look
             latest.updated_at = ended
             if latest.trigger.frequency == ScheduleFrequency.ONCE:
                 latest.status = ScheduleStatus.COMPLETED
@@ -402,19 +420,41 @@ class ScheduleService:
             self.store.save(latest)
         return run
 
+    @staticmethod
+    def _condition(sched: Schedule) -> str:
+        """What the model is told about the condition. It judges that itself, because only it can see the screen."""
+        condition = sched.trigger.condition.strip()
+        if not condition:
+            return ""
+        return (f"This runs on a schedule, and only if this condition is true: {condition}\n"
+                f"Check that first. If it is not true, change nothing and start your final reply with \"{NOT_MET}:\" and "
+                "what you found instead.")
+
+    def _plan(self, sched: Schedule) -> str:
+        return "\n\n".join(filter(None, (sched.plan, self._condition(sched))))
+
+    @staticmethod
+    def _summary(reply: str | None, otherwise: str) -> str:
+        if m := _NOT_MET_RE.search(reply or ""):
+            return " ".join(reply[m.start():].split()).lstrip("*#_ ")[:160]
+        return otherwise
+
     async def _run_antigravity_chat(self, sched: Schedule, run: ScheduleRun) -> None:
         ok, reason = self.orch.chat.available()
         if ok:
             chat = await self.orch.chat.create(model=sched.model, title=f"[Scheduled] {sched.title}")
             run.chat_id = chat.id
             self.store.save_run(run)
-            _, assistant = await self.orch.chat.send(chat.id, sched.plan, model=sched.model, screenshot=False)
+            _, assistant = await self.orch.chat.send(chat.id, self._plan(sched), model=sched.model, screenshot=False)
             if chat.task is not None:
-                await asyncio.wait_for(chat.task, timeout=120)
+                try:
+                    await asyncio.wait_for(chat.task, timeout=PROMPT_LIMIT_S)
+                except TimeoutError:
+                    raise RuntimeError(f"no answer within {PROMPT_LIMIT_S // 60} minutes") from None
             if assistant.error:
                 raise RuntimeError(assistant.error)
             first_line = (assistant.text or "Completed Antigravity turn.").strip().splitlines()[0]
-            run.summary = first_line[:160]
+            run.summary = self._summary(assistant.text, first_line[:160])
         else:
             # Offline fallback when Antigravity LS is not attached (e.g. unit tests / throwaway server):
             # record a clean diagnostic summary so scheduled dry-runs still verify end-to-end.
@@ -426,7 +466,7 @@ class ScheduleService:
             )
 
     async def _run_session(self, sched: Schedule, run: ScheduleRun) -> None:
-        task = sched.plan
+        task = sched.plan  # also the session's title, so the condition goes into the system prompt
         backend = sched.backend or "simulated"
         script = None
         checker = None
@@ -461,6 +501,7 @@ class ScheduleService:
             model=model_name,
             script=script,
             tags=tags,
+            overrides={"system_prompt_extra": self._condition(sched)} if sched.trigger.condition.strip() else None,
             backend_options=backend_options,
             checker=checker,
             metadata={"schedule_id": sched.id, "schedule_title": sched.title},
@@ -468,10 +509,11 @@ class ScheduleService:
         )
         run.session_id = rec.id
         self.store.save_run(run)
-        finished = await self.orch.wait(rec.id, timeout=180)
+        finished = await self.orch.wait(rec.id)  # its own limits end it, or the person who paused it
         if finished.status.value != "completed":
             raise RuntimeError(finished.outcome_reason or f"session ended with {finished.status.value}")
-        run.summary = f"Session {finished.id[:8]} completed in {finished.steps} steps ({finished.backend})"
+        run.summary = self._summary(finished.metadata.get("final_text"),
+                                    f"Session {finished.id[:8]} completed in {finished.steps} steps ({finished.backend})")
 
     async def _run_flow(self, sched: Schedule, run: ScheduleRun) -> None:
         flow_id = sched.flow_id
@@ -484,11 +526,11 @@ class ScheduleService:
             self.store.save(sched)
 
         run.flow_id = flow_id
-        runner = await self.orch.flows.start(flow_id, goal=sched.plan)
+        runner = await self.orch.flows.start(flow_id, goal=self._plan(sched))
         run.flow_run_id = runner.id
         self.store.save_run(run)
         if runner.task is not None:
-            await asyncio.wait_for(runner.task, timeout=180)
+            await runner.task  # its agent-call budget and the limits of its sessions end it
         snap = runner.to_json()
         if snap["status"] not in ("completed", "incomplete"):
             raise RuntimeError(snap.get("reason") or f"flow ended with {snap['status']}")

@@ -205,10 +205,10 @@
   font-size: var(--craft-fs-unit);
   line-height: 1.4;
   overflow-wrap: anywhere;
-  border-left: 2px solid var(--cu-ok);
+  border-left: 2px solid var(--cu-ok-dot);
 }
 .msg-action.failed {
-  border-left-color: var(--cu-bad);
+  border-left-color: var(--cu-bad-dot);
 }
 .msg-action-icon {
   color: var(--cu-ok);

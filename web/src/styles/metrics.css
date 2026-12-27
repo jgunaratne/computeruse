@@ -36,13 +36,13 @@
   transition: transform 250ms var(--ease-out);
 }
 .bar-fill.bad {
-  background: var(--cu-bad);
+  background: var(--cu-bad-dot);
 }
 .bar-fill.warn {
-  background: var(--cu-warn);
+  background: var(--cu-warn-dot);
 }
 .bar-fill.info {
-  background: var(--cu-info);
+  background: var(--cu-info-dot);
 }
 .bar-row .num {
   text-align: right;
