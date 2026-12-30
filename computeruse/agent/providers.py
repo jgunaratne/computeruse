@@ -2,7 +2,7 @@
 
 Resolution (first match wins):
 
-* explicit prefix `anthropic:` / `agent-platform:` / `gemini:` / `antigravity:`  → that provider
+* explicit prefix `anthropic:` / `agent-platform:` / `gemini:` / `antigravity:` / `local:`  → that provider
 * `claude-*`  → `anthropic` when an Anthropic key is set (and the preference
                  is not `agent-platform`), otherwise `agent-platform` (ADC + GCP project)
 * `gemini-*`  → `gemini` via `GEMINI_API_KEY`, else via Agent Platform (ADC + project)
@@ -10,6 +10,9 @@ Resolution (first match wins):
 
 Antigravity ids are always shown and passed with the `antigravity:` prefix: bare, a
 `gemini-*` id would route to the Gemini API and anything else nowhere.
+
+Open models on LM Studio or a similar server always carry the `local:` prefix. They are listed, not probed: a request
+would load many gigabytes. Every discovery run looks for the server again, so it may be started after this one.
 
 Availability has two layers:
 
@@ -46,12 +49,20 @@ from computeruse.agent.antigravity import (
 )
 from computeruse.agent.discovery import DiscoveryResult, ModelDiscovery
 from computeruse.agent.gemini import GEMINI_ALIASES
+from computeruse.agent.local import (
+    LocalDetection,
+    LocalModel,
+    LocalModelClient,
+    LocalServer,
+    detect_local,
+    find_local,
+)
 from computeruse.agent.model import AnthropicModelClient, ModelClient
 from computeruse.config import RENAMED_PROVIDERS, Settings
 
 log = logging.getLogger("computeruse.providers")
 
-PROVIDERS = ("anthropic", "agent-platform", "gemini", "antigravity")
+PROVIDERS = ("anthropic", "agent-platform", "gemini", "antigravity", "local")
 _PREFIX_RE = re.compile(r"^([a-z-]+):(.+)$")
 _ANTIGRAVITY_ENUM_RE = re.compile(r"^MODEL_[A-Z0-9_]+$")  # Antigravity's wire-level model names (MODEL_PLACEHOLDER_M<n>)
 
@@ -65,6 +76,7 @@ SUGGESTED: dict[str, list[tuple[str, str]]] = {
                   ("claude-haiku-4-5", "Claude Haiku 4.5")],
     "gemini": [("gemini-4-neon", "Gemini 4 Neon"), ("gemini-helium", "Gemini Helium")],
     "antigravity": [],
+    "local": [],
 }
 
 
@@ -84,7 +96,7 @@ class ModelInfo:
     reason: str = ""
     tool: str = ""  # builtin | toolset | schema | json — how the computer tool reaches the model
     verified: bool = False  # availability confirmed by a live request (discovery), not just inferred
-    source: str = "suggested"  # suggested | configured | agent-platform-catalog | gemini-api | anthropic-api | antigravity
+    source: str = "suggested"  # suggested | configured | agent-platform-catalog | gemini-api | anthropic-api | antigravity | local
     project: str | None = None  # Agent Platform routes: the GCP project that serves the model
     version: str = ""
     stage: str = ""
@@ -93,6 +105,7 @@ class ModelInfo:
 AdcProbe = Callable[[str | None], tuple[bool, str | None, str]]
 # (address, csrf token) → (endpoint or None, reason, listed models). Injectable so tests never touch a server.
 AntigravityProbe = Callable[[str | None, str | None], AntigravityDetection]
+LocalProbe = Callable[[str | None, str | None], LocalDetection]  # (address, key) → (server or None, reason, models)
 DiscoveryFactory = Callable[..., Any]  # ModelDiscovery-like: .run(providers) and .aclose()
 
 
@@ -106,16 +119,20 @@ class ModelCatalog:
 
     def __init__(self, settings: Settings, adc_probe: AdcProbe = detect_adc,
                  discovery_factory: DiscoveryFactory | None = None,
-                 antigravity_probe: AntigravityProbe = probe_antigravity) -> None:
+                 antigravity_probe: AntigravityProbe = probe_antigravity,
+                 local_probe: LocalProbe = detect_local) -> None:
         self.settings = settings
         self._adc_probe = adc_probe
         self._antigravity_probe = antigravity_probe
+        self._local_probe = local_probe
         self._discovery_factory: DiscoveryFactory = discovery_factory or ModelDiscovery
         self._status: dict[str, ProviderStatus] | None = None
         self.project: str | None = None  # primary GCP project (first configured / ADC default)
         self.projects: list[str] = []  # every project Agent Platform requests may be routed to
         self.antigravity_endpoint: AntigravityEndpoint | None = None  # reachable Antigravity Language Server, if any
         self.antigravity_models: list[AntigravityModel] = []  # its model list at detection time (shown until discovery runs)
+        self.local_server: LocalServer | None = None  # LM Studio or similar, when it answers
+        self.local_models: list[LocalModel] = []
         self.discovery: DiscoveryResult | None = None
         self.discovery_error: str | None = None
         self._discovery_task: asyncio.Task[DiscoveryResult | None] | None = None
@@ -155,6 +172,7 @@ class ModelCatalog:
                 {"route": "api_key" if gemini_key else "agent-platform"}),
             "antigravity": ProviderStatus(self.antigravity_endpoint is not None, antigravity_reason,
                                      self.antigravity_endpoint.public() if self.antigravity_endpoint else {}),
+            "local": self._detect_local() if pref in ("auto", "local") else ProviderStatus(False, ""),
         }
         if pref in PROVIDERS:  # a hard preference disables the others
             for p in PROVIDERS:
@@ -162,6 +180,12 @@ class ModelCatalog:
                     status[p] = ProviderStatus(False, f"disabled by COMPUTERUSE_MODEL_PROVIDER={pref}")
         self._status = status
         return status
+
+    def _detect_local(self) -> ProviderStatus:
+        self.local_server, reason, self.local_models = self._local_probe(self.settings.local_model_url,
+                                                                         self.settings.local_model_key)
+        return ProviderStatus(self.local_server is not None, reason,
+                              {"url": self.local_server.url} if self.local_server else {})
 
     @property
     def status(self) -> dict[str, ProviderStatus]:
@@ -185,6 +209,8 @@ class ModelCatalog:
         Returns None when discovery is off, or when it failed and there is no earlier result to fall back to.
         """
         if self.settings.model_discovery == "off":
+            if force and self.settings.model_provider in ("auto", "local"):  # asking your own server verifies nothing
+                self.status["local"] = await asyncio.to_thread(self._detect_local)
             return None
         task = self._discovery_task
         if task is not None and not task.done():
@@ -196,7 +222,9 @@ class ModelCatalog:
 
     async def _run_discovery(self) -> DiscoveryResult | None:
         s = self.settings
-        providers = [p for p in PROVIDERS if self.status[p].available]
+        if s.model_provider in ("auto", "local"):
+            self.status["local"] = await asyncio.to_thread(self._detect_local)
+        providers = [p for p in PROVIDERS if self.status[p].available and p != "local"]
         disc = self._discovery_factory(
             projects=list(self.projects), location=s.gcp_location,
             anthropic_key=s.resolved_api_key() if "anthropic" in providers else None,
@@ -283,11 +311,13 @@ class ModelCatalog:
     def check(self, model_id: str) -> tuple[bool, str]:
         provider, bare = self.resolve(model_id)
         if provider == "unknown":
-            return False, (f"unknown model {model_id!r}: use a claude-* or gemini-* id, 'antigravity:<id>', 'scripted', "
+            return False, (f"unknown model {model_id!r}: use a claude-* or gemini-* id, 'antigravity:<id>', 'local:<id>', 'scripted', "
                            "or 'replay:<session_id>'")
         st = self.status[provider]
         if not st.available:
             return False, f"{provider} is unavailable for {bare!r}: {st.reason}"
+        if provider == "local":
+            return self._check_local(bare)
         rec = self.discovery.find(provider, bare) if self.discovery else None
         if rec is None:
             if provider == "antigravity":
@@ -315,6 +345,14 @@ class ModelCatalog:
         if m.quota_exhausted:
             return False, f"Antigravity quota for {m.label!r} is exhausted{' until ' + m.quota_reset if m.quota_reset else ''}"
         return True, m.status_note()
+
+    def _check_local(self, ref: str) -> tuple[bool, str]:
+        m = find_local(self.local_models, ref)
+        if m is None:
+            return False, (f"the model server does not have {ref!r}; it has: {', '.join(x.id for x in self.local_models) or 'none'} "
+                           "(refresh models if you just downloaded it)")
+        problem = m.problem()
+        return (False, f"{m.label} {problem}") if problem else (True, m.note())
 
     def tool_for(self, provider: str, bare: str) -> str:
         if provider == "anthropic":
@@ -354,6 +392,9 @@ class ModelCatalog:
             if provider == "antigravity":
                 infos.extend(self._antigravity_infos(seen))
                 continue
+            if provider == "local":
+                infos.extend(self._local_infos())
+                continue
             for mid, label in SUGGESTED[provider]:
                 if (provider, mid) in seen:
                     continue
@@ -382,13 +423,23 @@ class ModelCatalog:
                                  tool=self.tool_for("antigravity", m.id), source="antigravity", version=m.enum))
         return out
 
+    def _local_infos(self) -> list[ModelInfo]:
+        out = []
+        for m in self.local_models:
+            problem = m.problem()
+            out.append(ModelInfo(id=f"local:{m.id}", label=m.label, provider="local", available=problem is None,
+                                 reason=problem or m.note(), tool="schema", verified=m.vision is not None, source="local"))
+        return out
+
     def default_model(self) -> str | None:
         if self.check(self.settings.model)[0]:
             return self.settings.model
         return next((m.id for m in self.models() if m.available), None)
 
     def any_available(self) -> bool:
-        return any(st.available for st in self.status.values())
+        """Whether a task can run. A local server may be up and offer no model that can drive a screen."""
+        hosted = any(st.available for p, st in self.status.items() if p != "local")
+        return hosted or any(m.available for m in self._local_infos())
 
     def summary(self) -> dict[str, Any]:
         return {
@@ -430,6 +481,11 @@ class ModelCatalog:
             known = find_model(self.antigravity_models, bare)  # label / enum references → the canonical id
             return AntigravityModelClient(known.id if known else bare, endpoint=self.antigravity_endpoint,
                                      archive=s.antigravity_archive)
+        if provider == "local":
+            local = find_local(self.local_models, bare)
+            assert self.local_server and local  # check() said so
+            return LocalModelClient(local, self.local_server, coordinates=s.local_model_coordinates,
+                                    context=s.local_model_context, effort=s.thinking_effort, max_retries=s.model_max_retries)
         from computeruse.agent.gemini import GeminiModelClient
 
         key = s.resolved_gemini_key()

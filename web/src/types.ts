@@ -195,7 +195,7 @@ export interface Backend {
 export interface ModelInfo {
   id: string;
   label: string;
-  provider: "anthropic" | "agent-platform" | "gemini" | "antigravity";
+  provider: "anthropic" | "agent-platform" | "gemini" | "antigravity" | "local";
   available: boolean;
   reason: string;
   /** How the computer tool reaches the model; `json` = Antigravity's reply protocol (no function calling). */

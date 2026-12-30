@@ -57,8 +57,16 @@ BACKEND_NOTES = {
 }
 
 
+def coordinates_note(display: tuple[int, int], relative: bool = False) -> str:
+    """How positions are given. Some open models only know a 0-1000 scale (agent/local.py)."""
+    if relative:
+        return ("* Coordinates are relative to the screen, as [x, y] from [0, 0] at the top-left to [1000, 1000] at the "
+                "bottom-right, whatever its size in pixels.")
+    return (f"* The display is {display[0]}x{display[1]} pixels. Coordinates are absolute screen pixels with (0, 0) at "
+            "the top-left.")
+
+
 def system_prompt(backend: str, display: tuple[int, int], extra: str | None = None) -> str:
-    w, h = display
     now = datetime.now(UTC).strftime("%A, %B %d, %Y")
     kind = backend_kind(backend)
     note = BACKEND_NOTES.get(kind, BACKEND_NOTES["remote"])
@@ -70,7 +78,7 @@ def system_prompt(backend: str, display: tuple[int, int], extra: str | None = No
     parts = [
         f"<SYSTEM_CAPABILITY>\n"
         f"* You control a computer through screenshots and a `computer` tool (mouse, keyboard, scrolling).\n"
-        f"* The display is {w}x{h} pixels. Coordinates are absolute screen pixels with (0, 0) at the top-left.\n"
+        f"{coordinates_note(display)}\n"
         f"* {note}\n"
         f"* Architecture: {platform.machine()}. Today's date is {now}.\n"
         f"* After every action you automatically receive a fresh screenshot; do not request extra screenshots unless the screen may still be changing, in which case use `wait`.\n"
@@ -107,40 +115,43 @@ ACTION_NAMES = [
 ]
 
 
-def computer_tool_schema(display: tuple[int, int]) -> dict:
+def computer_tool_schema(display: tuple[int, int], relative: bool = False) -> dict:
     """The same action vocabulary as a plain JSON-schema tool.
 
     Used when the model API has no built-in computer tool (Gemini) or rejects
     it (some Claude builds on Agent Platform). Kept deliberately flat — no `oneOf`,
-    `const` or `$ref` — so every provider's schema validator accepts it.
+    `const` or `$ref` — so every provider's schema validator accepts it. `relative`: positions
+    on a 0-1000 scale; the cursor position is left out, because the computer reports it in pixels.
     """
-    w, h = display
+    screen = "" if relative else f"{display[0]}x{display[1]} "
+    unit = "from 0 to 1000 on both axes" if relative else "in screen pixels"
+    actions = [a for a in ACTION_NAMES if not (relative and a == "cursor_position")]
     coord = {"type": "array", "items": {"type": "integer"}, "minItems": 2, "maxItems": 2,
-             "description": "[x, y] in screen pixels"}
+             "description": f"[x, y] {unit}"}
     return {
         "name": "computer",
         "description": (
-            f"Control the computer through its {w}x{h} screen, mouse and keyboard. Every call returns a fresh "
+            f"Control the computer through its {screen}screen, mouse and keyboard. Every call returns a fresh "
             "screenshot. Actions: screenshot; left_click/right_click/middle_click/double_click/triple_click "
             "(coordinate, optional modifier in text e.g. 'shift'); mouse_move (coordinate); left_click_drag "
             "(start_coordinate -> coordinate); left_mouse_down/left_mouse_up; type (text, typed literally); "
             "key (xdotool chord in text e.g. 'Return', 'ctrl+l', 'alt+Tab'; optional repeat); hold_key (text, "
             "duration seconds); scroll (coordinate, scroll_direction, scroll_amount in clicks); wait (duration "
-            "seconds); cursor_position; zoom (region [x0, y0, x1, y1] returns a magnified view of that area)."
+            f"seconds); {'' if relative else 'cursor_position; '}zoom (region [x0, y0, x1, y1] returns a magnified view of that area)."
         ),
         "input_schema": {
             "type": "object",
             "properties": {
-                "action": {"type": "string", "enum": ACTION_NAMES, "description": "The action to perform."},
+                "action": {"type": "string", "enum": actions, "description": "The action to perform."},
                 "coordinate": coord,
-                "start_coordinate": {**coord, "description": "[x, y] where a drag starts"},
+                "start_coordinate": {**coord, "description": f"[x, y] where a drag starts, {unit}"},
                 "text": {"type": "string", "description": "Text to type, key chord to press, or click modifier."},
                 "scroll_direction": {"type": "string", "enum": ["up", "down", "left", "right"]},
                 "scroll_amount": {"type": "integer", "description": "Scroll clicks (1-50)."},
                 "duration": {"type": "number", "description": "Seconds for wait / hold_key."},
                 "repeat": {"type": "integer", "description": "Times to press the key (1-100)."},
                 "region": {"type": "array", "items": {"type": "integer"}, "minItems": 4, "maxItems": 4,
-                           "description": "[x0, y0, x1, y1] region to zoom into"},
+                           "description": f"[x0, y0, x1, y1] region to zoom into, {unit}"},
             },
             "required": ["action"],
         },

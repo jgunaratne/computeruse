@@ -17,7 +17,7 @@ detection, budgets, operator controls, metrics) is exercised without an API key.
  └──────────────┘  events,     └──────────────────────────┘  PNG frames,     └───────────────────────┘
                    frames              │        ▲             action results
                                        ▼        │
-                     Model providers: Claude (Anthropic, Google Cloud) · Gemini · Antigravity
+                     Model providers: Claude (Anthropic, Google Cloud) · Gemini · Antigravity · open models (LM Studio)
 ```
 
 New here? Start with the [tutorial](docs/TUTORIAL.md). This guide is the reference: every feature and setting.
@@ -70,6 +70,7 @@ The harness speaks one canonical transcript; providers are swapped per model id.
 | **Anthropic API** | `ANTHROPIC_API_KEY` | any `claude-*` | built-in `computer_20250124` |
 | **Gemini** | `GEMINI_API_KEY`, or Agent Platform via ADC | `gemini-4-neon`, `gemini-helium` (also accepted as `gemini-4-helium`), … | plain JSON-schema function (same action vocabulary) |
 | **Antigravity** | a running Antigravity Language Server (no key) | whatever your Antigravity offers: `antigravity:<model-id>` for any Gemini / Claude tier it lists, including builds not on the public APIs | JSON reply protocol: the model answers with one `{"action": …}` object per turn (no function calling) |
+| **Open models** | LM Studio or a similar server on your own hardware (no key) | `local:<model>` for each model there that can see pictures, such as `local:qwen/qwen4-35b-a3b` | plain JSON-schema function, with positions on the scale the model knows |
 
 Where the Anthropic public API is not reachable (or you have no Anthropic key),
 **Claude is served through Agent Platform's Anthropic publisher endpoint with
@@ -85,6 +86,48 @@ uv run computeruse doctor               # model:agent-platform ✓ projects my-p
 uv run computeruse models               # lists every candidate and *verifies* each one with a 1-token request
 uv run computeruse run -b simulated -m claude-opus-5-5 -t "Open Calculator and compute 12*7."
 ```
+
+### Open models (LM Studio)
+
+An open model such as Qwen 4 can drive the computer from your own hardware. Screenshots then stay on your network, and there
+is no cost per token.
+
+1. In LM Studio, download a model that has both **vision** and **tool use**, for example `qwen/qwen4-35b-a3b`. LM Studio asks
+   for at least 22 GB of memory for that one.
+2. Start its server in the **Developer** tab. If it runs on another computer than computeruse, also turn on **Serve on Local
+   Network**, and set the address in `.env`:
+
+   ```bash
+   COMPUTERUSE_LOCAL_MODEL_URL=http://192.168.1.20:1234
+   ```
+
+   On the same computer there is nothing to set.
+3. Test it. This shows the model a picture of a button and checks that it clicks it:
+
+   ```bash
+   uv run computeruse models --test local:qwen/qwen4-35b-a3b
+   ```
+
+4. Choose it in the console's model picker, under **Open models on your hardware**. If you started LM Studio after computeruse,
+   press the refresh icon first. To make it the default, set `COMPUTERUSE_MODEL=local:qwen/qwen4-35b-a3b`.
+
+Good to know:
+
+* **Loading.** A model that is not loaded yet is loaded when the task starts, with a context of 32,768 tokens
+  (`COMPUTERUSE_LOCAL_MODEL_CONTEXT`). That can take minutes and counts towards the task's time limit. One that is already
+  loaded with less than 8,192 tokens is refused, and never unloaded for you.
+* **Thinking.** Models with thinking levels use *low*, because most steps are a single click. For harder tasks set
+  `COMPUTERUSE_THINKING_EFFORT=high`.
+* **Positions.** Qwen 3 and later give positions on a 0-1000 scale instead of pixels, which is converted for you. Any other
+  model clicks a test picture once to show which it uses. If the test says it missed, set
+  `COMPUTERUSE_LOCAL_MODEL_COORDINATES=relative` or `pixels`.
+* **Other servers** with the OpenAI chat API (Ollama, llama.cpp, vLLM) work the same way. They do not say what a model can
+  do, how much context it has or whether it is loaded, so all of them are listed and you have to choose one that can see
+  pictures.
+* **Expect less.** Open models misread screens and give up more often than the large hosted ones. Start on the simulated or
+  browser computer, and keep approvals on for real machines.
+* The traffic is plain HTTP. Keep the server on a network you trust, or set a key in LM Studio and
+  `COMPUTERUSE_LOCAL_MODEL_KEY`.
 
 ### Antigravity (models offered by your Antigravity installation)
 
@@ -232,7 +275,7 @@ the first real request.
 Routing rules (`computeruse/agent/providers.py`): `claude-*` → Anthropic API if a
 key is set, else Agent Platform; `gemini-*` → Gemini API key, else Agent Platform. Force a route
 with a prefix (`agent-platform:claude-sonnet-4-5`, `gemini:gemini-4-neon`) or globally
-with `COMPUTERUSE_MODEL_PROVIDER=auto|anthropic|agent-platform|gemini|none`. The console's
+with `COMPUTERUSE_MODEL_PROVIDER=auto|anthropic|agent-platform|gemini|antigravity|local|none`. The console's
 model picker, `GET /api/models` and `GET /api/config` list the discovered ids per
 provider with availability, the serving project and the reason when one is
 unavailable; a discovered Agent Platform model whose bare id would auto-route to the
@@ -483,7 +526,7 @@ itself needs just `/screenshot` and `/action`. (`--driver gnome` controls the VM
 live GNOME session instead of a private Xvfb.)
 
 `MODEL` is a `claude-*` / `gemini-*` id (optionally prefixed `agent-platform:`,
-`anthropic:` or `gemini:`), `antigravity:<model-id>`, `scripted` (use a task's reference script) or
+`anthropic:` or `gemini:`), `antigravity:<model-id>`, `local:<model>`, `scripted` (use a task's reference script) or
 `replay:<session_id>` (re-issue the model turns recorded in a previous session —
 useful for reproducing harness bugs deterministically).
 
@@ -499,12 +542,13 @@ accept their conventional un-prefixed names. The important ones:
 | `GOOGLE_CLOUD_LOCATION` | – (`global`, then regional fallbacks) | Agent Platform location; a 404 marks it dead and the next one is tried |
 | `ANTHROPIC_API_KEY` | – | Claude via the Anthropic API |
 | `GEMINI_API_KEY` | – | Gemini via the Developer API |
-| `COMPUTERUSE_MODEL_PROVIDER` | `auto` | `auto` / `anthropic` / `agent-platform` / `gemini` / `antigravity` / `none` — pin or disable providers |
+| `COMPUTERUSE_MODEL_PROVIDER` | `auto` | `auto` / `anthropic` / `agent-platform` / `gemini` / `antigravity` / `local` / `none` — pin or disable providers |
 | `COMPUTERUSE_ANTIGRAVITY_ADDRESS` / `_CSRF_TOKEN` / `_ARCHIVE` | auto-detected / `true` | Antigravity Language Server to use; the token is a secret; archive each session's (and chat's) conversation when it ends |
+| `COMPUTERUSE_LOCAL_MODEL_URL` / `_KEY` / `_CONTEXT` / `_COORDINATES` | LM Studio on this machine / – / `32768` / `auto` | server for open models (see [Open models](#open-models-lm-studio)) |
 | `COMPUTERUSE_CHAT_MODEL` | – (first Flash-class model) | default model of the console's assistant panel (`antigravity:` prefix optional) |
 | `COMPUTERUSE_MODEL` | `claude-sonnet-4-5` | default model (falls back to the first available suggestion) |
 | `COMPUTERUSE_AGENT_PLATFORM_TOOL_MODE` | `auto` | `builtin` / `toolset` / `custom`; `auto` picks by model family and adapts on 400 |
-| `COMPUTERUSE_THINKING_EFFORT` | – | `minimal` / `low` / `medium` / `high` / `xhigh` → adaptive thinking (Claude) / thinking level (Gemini); dropped if the model rejects it |
+| `COMPUTERUSE_THINKING_EFFORT` | – | `minimal` / `low` / `medium` / `high` / `xhigh` → adaptive thinking (Claude) / thinking level (Gemini, open models); dropped if the model rejects it |
 | `COMPUTERUSE_PRICING_OVERRIDES` | `{}` | JSON `{model: [usd_in, usd_out]}` per million tokens |
 | `COMPUTERUSE_DEFAULT_MAX_STEPS` / `_MAX_DURATION_S` / `_MAX_COST_USD` | `40` / `900` / `3.0` | per-session budgets; each session may set its own (steps up to 5000) and raise them while running (`budget` control) |
 | `COMPUTERUSE_SCREENSHOT_HISTORY` | `3` | images kept in model context |
@@ -638,6 +682,8 @@ the link it logs at startup (`docker compose logs`).
   Gemini models there fail on their first step, the Language Server rejecting their
   function calls as malformed. The Anthropic API path is exercised only by unit
   tests here (no key was available).
+* Open models have only been tried against a stand-in for LM Studio, not against a real model. Run `computeruse models --test`
+  before you rely on one.
 * Gemini 4 (Neon, Helium) has only been tried against a simulated API, and Macs, Proxmox VMs and Android phones only
   against stand-ins that speak the same protocols, not against real ones.
 * Outside agents: tried with a standard MCP client and with the Antigravity SDK (its real harness, a simulated model),

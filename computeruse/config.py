@@ -34,8 +34,9 @@ class Settings(BaseSettings):
 
     # --- model access -----------------------------------------------------
     # auto: claude-* → Anthropic API if a key is set, else Agent Platform (ADC); gemini-* → Gemini API key, else Agent Platform;
-    # antigravity:* → the Language Server of a running Antigravity (its own model catalogue, no key).
-    model_provider: Literal["auto", "anthropic", "agent-platform", "gemini", "antigravity", "none"] = "auto"
+    # antigravity:* → the Language Server of a running Antigravity (its own model catalogue, no key);
+    # local:* → LM Studio or another server for open models.
+    model_provider: Literal["auto", "anthropic", "agent-platform", "gemini", "antigravity", "local", "none"] = "auto"
 
     @field_validator("model_provider", mode="before")
     @classmethod
@@ -60,6 +61,15 @@ class Settings(BaseSettings):
     antigravity_csrf_token: str | None = Field(default=None,
                                           validation_alias=AliasChoices("COMPUTERUSE_ANTIGRAVITY_CSRF_TOKEN"))
     antigravity_archive: bool = True  # hide finished sessions' conversations from the Antigravity UI (data is kept)
+    # Open models on your own hardware (agent/local.py): the address of LM Studio, or of any server with the OpenAI chat
+    # API. Unset → LM Studio on this machine (localhost:1234). The key is only needed if the server asks for one.
+    local_model_url: str | None = None
+    local_model_key: str | None = Field(
+        default=None, validation_alias=AliasChoices("COMPUTERUSE_LOCAL_MODEL_KEY", "LM_API_TOKEN"))
+    # How the model gives positions: "relative" is a 0-1000 scale (Qwen 3 and later). "auto" knows Qwen and asks any
+    # other model to click a test picture once.
+    local_model_coordinates: Literal["auto", "pixels", "relative"] = "auto"
+    local_model_context: int = Field(default=32768, ge=8192)  # tokens, when a model is loaded in LM Studio for a task
     # Default model for the console's chat panel (an Antigravity model id/label, with or without the
     # "antigravity:" prefix). Unset → the first available Antigravity model whose label says "Flash".
     chat_model: str | None = None

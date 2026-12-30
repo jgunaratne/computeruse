@@ -129,6 +129,8 @@ def set_pricing_overrides(overrides: dict[str, tuple[float, float]]) -> None:
 
 def estimate_cost_usd(model: str, usage: Usage) -> float | None:
     provider, _, rest = model.partition(":")
+    if provider == "local":
+        return None  # runs on your own hardware
     if provider == "antigravity" and rest:
         return None  # draws on the user's Antigravity quota, not billed in USD; never attribute a price
     bare = rest or model

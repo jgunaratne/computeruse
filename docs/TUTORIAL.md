@@ -25,7 +25,7 @@ You need Python 3.11 or later with [uv](https://docs.astral.sh/uv/), Node 20 or 
 ```bash
 uv sync
 (cd web && npm install && npm run build)
-echo 'GEMINI_API_KEY=your-key' >> .env      # or ANTHROPIC_API_KEY, or see "Model access" in GUIDE.md
+echo 'GEMINI_API_KEY=your-key' >> .env      # or ANTHROPIC_API_KEY, or an open model in LM Studio: see GUIDE.md
 uv run computeruse doctor                   # what works on this machine, and what is missing
 uv run computeruse serve
 ```

@@ -156,7 +156,7 @@ struct NewChatView: View {
                             ForEach(options.computers) { Text($0.label).tag($0.id) }
                         }
                         if options.models.isEmpty {
-                            Text("No model provider is configured on this server. Set an API key in its .env and restart it.")
+                            Text("No model is available on this server. Set an API key in its .env and restart it, or start LM Studio and press Look again in the console.")
                                 .foregroundStyle(.red)
                         } else {
                             Picker("Model", selection: $modelID) {

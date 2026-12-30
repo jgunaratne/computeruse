@@ -9,6 +9,7 @@ export const PROVIDER_LABEL: Record<ModelInfo["provider"], string> = {
   anthropic: "Anthropic API",
   gemini: "Gemini",
   antigravity: "Antigravity (local Language Server)",
+  local: "Open models on your hardware",
 };
 
 const CUSTOM = "__custom__";
@@ -77,6 +78,39 @@ function shortReason(reason: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/** What to do without any model. "Look again" finds LM Studio when it was started after this server. */
+export function NoModel({ demo = false }: { demo?: boolean }) {
+  const [state, setState] = useState<"idle" | "looking" | "none" | "failed">("idle");
+  const look = async () => {
+    if (state === "looking") return;
+    setState("looking");
+    try {
+      const { models } = await api.refreshModels();
+      if (models.some((m) => m.available)) window.location.reload();
+      else setState("none");
+    } catch {
+      setState("failed");
+    }
+  };
+  return (
+    <div className="notice">
+      <p>
+        No model is available. Set <code>GEMINI_API_KEY</code> (or another provider's key) in <code>.env</code> and restart the server, or start the server in LM Studio to use
+        an open model{demo ? ". A scripted demo needs no model" : ""}.
+      </p>
+      <div className="row">
+        <button type="button" className="craft-btn-compact btn sm" onClick={() => void look()} aria-disabled={state === "looking"}>
+          {state === "looking" ? "Looking…" : "Look again"}
+        </button>
+        <span className="small" role="status">
+          {state === "none" && "Still none. If LM Studio runs on another computer, set COMPUTERUSE_LOCAL_MODEL_URL."}
+          {state === "failed" && "Could not reach the computeruse server."}
+        </span>
+      </div>
+    </div>
+  );
+}
+
 export function ModelSelect({
   value,
   onChange,
@@ -111,7 +145,7 @@ export function ModelSelect({
     const item = (x: ModelInfo): PickerItem => ({
       value: x.id,
       label: x.label,
-      detail: x.available ? [x.id, several && x.project, !x.verified && "not checked yet"].filter(Boolean).join(" · ") : shortReason(x.reason),
+      detail: x.available ? [x.id, several && x.project, x.provider === "local" && x.reason, !x.verified && x.provider !== "local" && "not checked yet"].filter(Boolean).join(" · ") : shortReason(x.reason),
       title: x.available ? undefined : x.reason,
       disabled: !x.available,
     });
@@ -178,7 +212,7 @@ export function ModelSelect({
       {selectValue === CUSTOM && (
         <input
           className="input mono"
-          placeholder="e.g. agent-platform:claude-sonnet-4-5@20250929, gemini-4-neon or antigravity:<model-id>"
+          placeholder="e.g. agent-platform:claude-sonnet-4-5@20250929, gemini-4-neon or local:qwen/qwen4-35b-a3b"
           value={custom || (known ? "" : value)}
           onChange={(e) => {
             setCustom(e.target.value);

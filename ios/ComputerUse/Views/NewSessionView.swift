@@ -113,7 +113,7 @@ struct NewSessionView: View {
                 ForEach(options.computers) { Text($0.label).tag($0.id) }
             }
             if options.models.isEmpty {
-                Text("No model provider is configured on this server. Set an API key in its .env and restart it, or run a demo.")
+                Text("No model is available on this server. Set an API key in its .env and restart it, start LM Studio and press Look again in the console, or run a demo.")
                     .foregroundStyle(.secondary)
             } else {
                 Picker("Model", selection: $modelID) {

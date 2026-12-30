@@ -311,6 +311,9 @@
 .ws-start-box .chat-composer {
   margin: 0;
 }
+.ws-start-box .notice {
+  margin-inline: 0;
+}
 .ws-start-box .chat-composer .select {
   max-width: 240px;
 }

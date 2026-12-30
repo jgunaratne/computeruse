@@ -5,7 +5,7 @@ import { classNames, errorText, fmtRelative, plural } from "../lib/format";
 import { MAX_STEPS_CAP } from "../lib/limits";
 import type { Backend, Config, CreateSessionBody, DemoTask, ProfileStatus, SecurityKeyForwarding, Session } from "../types";
 import { ComputerPicker } from "./ComputerPicker";
-import { ModelSelect, useModels } from "./ModelSelect";
+import { ModelSelect, NoModel, useModels } from "./ModelSelect";
 import { Picker } from "./Picker";
 import { CheckToggle } from "./ui";
 
@@ -125,11 +125,7 @@ export function NewSessionForm({ backends, config, demos, aside }: { backends: B
         </div>
       </div>
 
-      {mode === "model" && !config.models_available && (
-        <div className="notice">
-          No model provider is configured. Set <code>GEMINI_API_KEY</code> (or another provider's key) in <code>.env</code> and restart the server, or run a scripted demo.
-        </div>
-      )}
+      {mode === "model" && !config.models_available && <NoModel demo />}
 
       {mode === "scripted" && (
         <div className="field">

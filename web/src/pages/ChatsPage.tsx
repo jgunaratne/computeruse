@@ -2,7 +2,7 @@ import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "reac
 import { api } from "../api";
 import { ComputerPicker } from "../components/ComputerPicker";
 import { Approval } from "../components/Controls";
-import { ModelSelect, useModels } from "../components/ModelSelect";
+import { ModelSelect, NoModel, useModels } from "../components/ModelSelect";
 import { ScreenPane } from "../components/ScreenPane";
 import { Thought } from "../components/Timeline";
 import { Spinner, useAsync, useToast } from "../components/ui";
@@ -148,12 +148,6 @@ function Composer({ onSend, placeholder, disabled, children, autoFocus }: { onSe
     </div>
   );
 }
-
-const NoModel = () => (
-  <div className="notice bad">
-    No model provider is configured. Set <code>GEMINI_API_KEY</code> (or another provider's key) in <code>.env</code> and restart the server.
-  </div>
-);
 
 function NewChat({ config, backends, onCreated }: { config: Config; backends: Backend[]; onCreated: () => void }) {
   const toast = useToast();

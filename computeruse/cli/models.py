@@ -7,6 +7,8 @@ import asyncio
 import json
 import sys
 
+from computeruse.agent.aim import test_aim
+from computeruse.agent.model import ModelError
 from computeruse.agent.providers import ModelCatalog
 from computeruse.cli.settings import settings_from
 
@@ -15,6 +17,28 @@ def add_options(p: argparse.ArgumentParser) -> None:
     p.add_argument("--json", action="store_true")
     p.add_argument("--no-probe", action="store_true", help="trust the provider catalogues; skip the 1-token probes")
     p.add_argument("--offline", action="store_true", help="no network: show the suggested ids only")
+    p.add_argument("--test", metavar="MODEL", help="show MODEL a picture of a button and see whether it clicks it (one request)")
+
+
+async def _test(catalog: ModelCatalog, model: str) -> int:
+    ok, reason = catalog.check(model)
+    if not ok:
+        print(f"✗ {reason}", file=sys.stderr)
+        return 1
+    client = catalog.make(model)
+    print(f"asking {client.name} to click a button in a test picture (loading a local model can take minutes) …", file=sys.stderr)
+    try:
+        result = await test_aim(client)
+    except ModelError as e:
+        print(f"✗ {e}")
+        return 1
+    finally:
+        if close := getattr(client, "aclose", None):
+            await close()
+    print(f"{'✓' if result.ok else '✗'} {result.message} ({result.seconds:.1f} s)")
+    if describe := getattr(client, "describe", None):
+        print("  " + ", ".join(f"{k}: {v}" for k, v in describe().items() if v is not None))
+    return 0 if result.ok else 1
 
 
 async def _models(args: argparse.Namespace) -> int:
@@ -25,6 +49,8 @@ async def _models(args: argparse.Namespace) -> int:
         s.model_discovery = "list"
     catalog = ModelCatalog(s)
     catalog.refresh()
+    if args.test:
+        return await _test(catalog, args.test)
     if s.model_discovery != "off" and catalog.any_available():
         print(f"discovering models ({s.model_discovery}) for projects {catalog.projects or '-'} …", file=sys.stderr)
         await catalog.discover(force=True)

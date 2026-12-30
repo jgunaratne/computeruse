@@ -28,7 +28,7 @@ measurable**. Four principles shaped the design:
    tool whose input is `{"action": ...}`). Every backend — real Chrome on a
    virtual display, the live GNOME desktop, a container, a remote VM, a
    simulated OS — consumes the same typed `Action` objects, and every model
-   provider — Claude on Google Cloud, Claude on the Anthropic API, Gemini —
+   provider — Claude on Google Cloud, Claude on the Anthropic API, Gemini, an open model in LM Studio —
    translates to and from that transcript inside its client. The agent loop
    never knows which computer it is driving or which API served the model.
 2. **Observable by construction.** The loop does not log; it *emits events*.
@@ -73,6 +73,7 @@ flowchart LR
         CLAUDE["Claude<br/>Anthropic API or Google Cloud"]
         GEM["Gemini"]
         AG["Antigravity"]
+        LOC["Open models<br/>LM Studio"]
         OFF["Scripted, replay"]
         EXT["External<br/>the outside agent decides"]
     end
@@ -157,6 +158,7 @@ approvals, budgets, the recording and the live view hold for all of them.
 | `computeruse/agent/model.py` | Canonical transcript contract, `ModelTurn`, `AnthropicModelClient`, `ScriptedModelClient`, `ReplayModelClient`, `sanitize_for_anthropic` |
 | `computeruse/agent/external.py` | `ExternalModelClient`: an agent outside the server as the model of a session (§6.4) |
 | `computeruse/agent/agent_platform.py` | `AgentPlatformModelClient` (Claude on Google Cloud via ADC), tool-mode negotiation, toolset ⇄ canonical translation, `AdcTokenSource`, `detect_adc` |
+| `computeruse/agent/local.py`, `aim.py` | `LocalModelClient` for LM Studio and other OpenAI-style servers; the test click behind `models --test` |
 | `computeruse/agent/gemini.py` | `GeminiModelClient` (Developer API key or Agent Platform), canonical ⇄ Gemini `contents` translation |
 | `computeruse/agent/antigravity.py` | `AntigravityModelClient`: Antigravity's local Language Server as a provider (Connect-JSON client, model catalogue with quota, JSON reply protocol, one stateful conversation per session), `detect_antigravity` |
 | `computeruse/agent/discovery.py` | `ModelDiscovery`: lists provider catalogues, verifies each (model, project) with a 1-token probe, ranks the result |
@@ -724,6 +726,7 @@ flowchart LR
     CAT -- "claude-* + ANTHROPIC_API_KEY" --> ANTH["AnthropicModelClient<br/>Messages API, computer_20250124"]
     CAT -- "claude-* (no key) / agent-platform:" --> VTX["AgentPlatformModelClient<br/>rawPredict + ADC"]
     CAT -- "gemini-* / gemini:" --> GEM["GeminiModelClient<br/>generateContent"]
+    CAT -- "local:" --> LOCAL["LocalModelClient<br/>chat completions, LM Studio"]
     CAT -- "antigravity: / MODEL_*" --> AG["AntigravityModelClient<br/>local Language Server, Connect-JSON"]
     AG --> JSONP["tool-less conversation<br/>JSON reply protocol → tool_use"]
     VTX -- "tool mode" --> MODES["builtin: computer_20250124 + beta header<br/>toolset: computer_toolset_20260801<br/>custom: computer_tool_schema"]
@@ -744,7 +747,7 @@ project(s), `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, reachability of an
 Antigravity Language Server — which also yields its model list), honours the
 `COMPUTERUSE_MODEL_PROVIDER` preference (`auto` / a hard pin / `none`), resolves
 a model id to `(provider, bare id)` — explicit `agent-platform:` / `anthropic:` /
-`gemini:` / `antigravity:` prefixes win, and a bare `MODEL_*` enum routes to
+`gemini:` / `antigravity:` / `local:` prefixes win, and a bare `MODEL_*` enum routes to
 Antigravity — and reports model ids with availability and a human reason. `GET /api/config`, `GET /api/models`, the console's model picker,
 `computeruse doctor` / `computeruse models` and `POST /api/sessions` validation
 all read the same catalog, so the UI can never offer a model the server would
@@ -826,6 +829,23 @@ loop's truncation recovery applies. The same client serves the Developer API
 bodies are identical. The dedicated `gemini-2.5-computer-use-preview` model
 speaks a different action vocabulary and is not wired up.
 
+**Open models.** `local.py` talks to LM Studio, or to any server with the OpenAI chat API, on your own hardware.
+`GET /api/v1/models` tells it which models take pictures and tools, what context they have and which thinking levels they
+know, so text-only models are shown as unavailable. Other servers only list names (`/v1/models`). The list is read at startup
+and again on every discovery run, never probed: a request would load many gigabytes. What differs from the hosted models:
+
+* **Positions.** The transcript holds pixels. Qwen 3 and later answer on a 0-1000 scale, so for those the prompt, the tool
+  schema, earlier actions and the mapping note of a zoom are all rewritten to that scale on the way out, and actions are
+  converted back on the way in. For a family it does not know, the client first asks the model to click a button in a test
+  picture (`aim.py`), placed where the two readings are far apart, and remembers the answer while the server runs.
+* **Loading.** A model that is not loaded is loaded through `POST /api/v1/models/load` with `local_model_context` tokens,
+  because the default can be too small for screenshots. Nothing is ever unloaded.
+* **Pictures** follow the `tool` messages in one `user` message, since `tool` messages hold only text. Thoughts are shown in
+  the timeline and not sent back.
+* **Replies.** Tool calls the server passed on as text (`<tool_call>`, Qwen's `<function=…>` form, or a bare JSON object) are
+  still read, and small slips such as a box instead of a point are repaired. An empty reply is asked for again: taken as an
+  answer, it would end the task as if it were done.
+
 **Antigravity.** Google Antigravity's local **Language Server** (the process
 behind its UI and IDE extensions, `localhost:5387` by default) offers whatever
 models the installation is entitled to — including builds that are not on the
@@ -878,7 +898,7 @@ them:
 
 **Cost.** `estimate_cost_usd` matches the longest known price prefix after
 stripping any provider prefix (`antigravity:*` is always `None`: quota, not
-billing). Prices for Opus 5.5 and the Gemini 3.x family
+billing; so is `local:*`). Prices for Opus 5.5 and the Gemini 3.x family
 are marked as assumptions in `telemetry/events.py`; `COMPUTERUSE_PRICING_OVERRIDES`
 replaces them without a code change, and the per-session `cost_usd` budget uses
 whatever the table says.
@@ -1455,7 +1475,7 @@ markdown report.
 | `make ui-check` | builds the console and drives every page in headless Chrome |
 | `make tutorial-shots` | retakes the pictures in `docs/TUTORIAL.md` |
 
-Tests mostly replace what is outside the program: `fake_adb.py`, `fake_ls.py` (Antigravity), a stand-in `docker`, and canned
+Tests mostly replace what is outside the program: `fake_adb.py`, `fake_ls.py` (Antigravity), `fake_lms.py` (LM Studio), a stand-in `docker`, and canned
 HTTP answers for model APIs and machines. The X11 driver runs on a real Xvfb.
 
 GitHub Actions runs three workflows: `tests.yml` (`make check`, the console build and the simulated eval), `ios.yml` (the
@@ -1531,7 +1551,7 @@ from the environment or `.env`. Model credentials also work under their usual na
 | Group | Settings (default) |
 |---|---|
 | Server | `HOST` (127.0.0.1), `PORT` (8787), `DATA_DIR` (data), `ACCESS_TOKEN`, `CORS_ORIGINS` |
-| Models | `MODEL` (claude-sonnet-4-5), `MODEL_PROVIDER` (auto), `MODEL_DISCOVERY` (probe), `MAX_TOKENS` (4096), `THINKING_EFFORT` |
+| Models | `MODEL` (claude-sonnet-4-5), `MODEL_PROVIDER` (auto), `MODEL_DISCOVERY` (probe), `MAX_TOKENS` (4096), `THINKING_EFFORT`, `LOCAL_MODEL_URL`, `LOCAL_MODEL_KEY`, `LOCAL_MODEL_CONTEXT` (32768), `LOCAL_MODEL_COORDINATES` (auto) |
 | Limits | `DEFAULT_MAX_STEPS` (40), `DEFAULT_MAX_DURATION_S` (900), `DEFAULT_MAX_COST_USD` (3), `APPROVAL_TIMEOUT_S` (600) |
 | Loop | `SCREENSHOT_HISTORY` (3), `SETTLE_MS` (350), `STUCK_THRESHOLD` (3) |
 | Computers | `MACHINES_FILE` (machines.toml), `BROWSER_SIZE` (1280x800), `CHROME_PROFILE_MODE` (persistent), `REMOTE_DAEMON_URL`, `PREVIEW_FPS` (24), `CONTROL_PREVIEW_FPS` (30) |
@@ -1600,7 +1620,7 @@ damage, and isolation limits what can be reached.
   read from the environment / `.env` (gitignored) and never appear in
   events, `GET /api/config` (which reports only *whether* a provider is
   usable and why) or the console. Screenshots leave the machine for the
-  model API in every configuration — choose the provider/project with that
+  model API, except with an open model on your own hardware — choose the provider/project with that
   in mind, especially for the `desktop` backend.
 * Per-session guardrail overrides can only tighten the global policy.
 * `machines.toml` holds the tokens of your machines. It is not in git; keep it
@@ -1615,6 +1635,7 @@ damage, and isolation limits what can be reached.
 
 * **A schedule's condition is judged by the model** (§6.6); nothing checks its answer.
 * A scheduled Antigravity prompt counts as completed when Antigravity is not running; its summary says so.
+* Open models have only been tried against a stand-in for LM Studio (`tests/fake_lms.py`), not a real model.
 * An approval request does not reach a locked phone; there are no push notifications.
 * **No hardware-virtualised VM** on the dev machine (no KVM/QEMU): `browser`
   isolation is process- and display-level, not kernel-level. The daemon

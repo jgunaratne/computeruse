@@ -31,13 +31,18 @@ def no_antigravity(address, csrf_token):
     return None, "no Antigravity Language Server at localhost:5387 (fake)", []
 
 
-def catalog(tmp_path, *, has_adc=False, discovery_factory=None, antigravity_probe=no_antigravity, **kw) -> ModelCatalog:
+def no_local(address, key):
+    """Fake model server probe: the developer may have LM Studio running."""
+    return None, "no model server at http://localhost:1234 (fake)", []
+
+
+def catalog(tmp_path, *, has_adc=False, local_probe=no_local, discovery_factory=None, antigravity_probe=no_antigravity, **kw) -> ModelCatalog:
     kw.setdefault("anthropic_api_key", None)
     kw.setdefault("gemini_api_key", None)
     kw.setdefault("gcp_project", None)
     settings = Settings(data_dir=tmp_path / "data", _env_file=None, **kw)  # type: ignore[call-arg]
     cat = ModelCatalog(settings, adc_probe=adc(has_adc), discovery_factory=discovery_factory,
-                       antigravity_probe=antigravity_probe)
+                       antigravity_probe=antigravity_probe, local_probe=local_probe)
     cat.refresh()
     return cat
 
@@ -59,7 +64,7 @@ def test_nothing_configured_means_nothing_available(tmp_path):
     with pytest.raises(ValueError, match="unavailable"):
         cat.make("claude-sonnet-4-5")
     summary = cat.summary()
-    assert set(summary["providers"]) == {"anthropic", "agent-platform", "gemini", "antigravity"}
+    assert set(summary["providers"]) == {"anthropic", "agent-platform", "gemini", "antigravity", "local"}
     assert summary["preference"] == "auto"
     assert "fake" in cat.status["antigravity"].reason and not cat.status["antigravity"].available
     assert "antigravity:<id>" in cat.check("sonnet-high")[1]

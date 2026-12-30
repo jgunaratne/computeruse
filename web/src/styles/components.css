@@ -316,16 +316,19 @@
   border: 1px solid color-mix(in srgb, var(--cu-warn) 32%, transparent);
   font-size: var(--craft-fs-body);
   line-height: 1.45;
-  background: var(--cu-warn-soft);
+  background: linear-gradient(var(--cu-warn-soft), var(--cu-warn-soft)), var(--cu-card);
   color: var(--cu-warn);
 }
+.notice > .row {
+  margin-top: 8px;
+}
 .notice.info {
-  background: var(--cu-info-soft);
+  background: linear-gradient(var(--cu-info-soft), var(--cu-info-soft)), var(--cu-card);
   border-color: color-mix(in srgb, var(--cu-info) 32%, transparent);
   color: var(--cu-info);
 }
 .notice.bad {
-  background: var(--cu-bad-soft);
+  background: linear-gradient(var(--cu-bad-soft), var(--cu-bad-soft)), var(--cu-card);
   border-color: color-mix(in srgb, var(--cu-bad) 32%, transparent);
   color: var(--cu-bad);
 }
