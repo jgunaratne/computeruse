@@ -84,7 +84,7 @@ def test_adc_only_routes_claude_and_gemini_through_google_cloud(tmp_path):
     assert models["claude-opus-5-5"].tool == "toolset" and models["claude-sonnet-4-5"].tool == "builtin"
     assert models["gemini-helium"].tool == "schema"
     assert all(m.available and not m.verified and m.source == "suggested" for m in models.values())
-    assert cat.default_model() == "claude-sonnet-4-5"  # the configured default is available
+    assert cat.default_model() == "gemini-4-neon"  # the configured default is available
 
 
 def test_anthropic_key_wins_for_claude_ids(tmp_path):
@@ -108,13 +108,14 @@ def test_hard_provider_preference_disables_the_others(tmp_path):
     assert cat.resolve("claude-sonnet-4-5") == ("agent-platform", "claude-sonnet-4-5")
     assert cat.status["anthropic"].available is False and "disabled by" in cat.status["anthropic"].reason
     assert cat.status["gemini"].available is False
-    assert available_ids(cat) == ["claude-sonnet-4-5", "claude-opus-5-5", "claude-sonnet-5"]  # default id sorts first
+    assert available_ids(cat) == ["claude-opus-5-5", "claude-sonnet-5", "claude-sonnet-4-5"]
+    assert cat.default_model() == "claude-opus-5-5"  # configured default unavailable → first available
 
     cat = catalog(tmp_path, has_adc=True, anthropic_api_key="sk-test", model_provider="gemini")
     ok, reason = cat.check("claude-sonnet-4-5")
     assert not ok and "disabled by COMPUTERUSE_MODEL_PROVIDER=gemini" in reason
     assert available_ids(cat) == ["gemini-4-neon", "gemini-helium"]
-    assert cat.default_model() == "gemini-4-neon"  # configured default unavailable → first available
+    assert cat.default_model() == "gemini-4-neon"  # configured default is available
 
     cat = catalog(tmp_path, has_adc=True, anthropic_api_key="sk-test", model_provider="none")
     assert not cat.any_available() and all("none" in st.reason for st in cat.status.values())
@@ -220,7 +221,8 @@ async def test_discovery_drives_models_check_and_make(tmp_path):
         discovered(id="gemini-3.1-pro-preview", provider="gemini", label="Gemini 3.1 Pro", verified=False,
                    reason="unverified: probe failed with 599", route="api_key"),
     ]))
-    cat = catalog(tmp_path, has_adc=True, gemini_api_key="g", gcp_project="a,b", discovery_factory=fake.factory())
+    cat = catalog(tmp_path, has_adc=True, gemini_api_key="g", gcp_project="a,b", model="claude-sonnet-4-5",
+                  discovery_factory=fake.factory())
     res = await cat.discover()
     assert res is fake.result and fake.providers == ["agent-platform", "gemini"] and fake.closed
     call = FakeDiscovery.calls[0]

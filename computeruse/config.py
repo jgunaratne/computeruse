@@ -83,7 +83,7 @@ class Settings(BaseSettings):
     model_discovery_max_age_s: int = 3600  # re-run discovery on demand after this; the UI has a refresh button
 
     # --- model ----------------------------------------------------------
-    model: str = "claude-sonnet-4-5"
+    model: str = "gemini-4-neon"
     tool_version: str = "computer_20250124"
     beta_flag: str = "computer-use-2025-01-24"
     max_tokens: int = 4096
