@@ -39,6 +39,7 @@ from computeruse.server.schemas import (
     EvalRunRequest,
     session_to_json,
 )
+from computeruse.server.threads import follow_up_context
 from computeruse.telemetry import metrics
 from computeruse.telemetry.events import EventType
 
@@ -159,11 +160,27 @@ async def create_session(request: Request, req: CreateSessionRequest) -> dict[st
     overrides = req.overrides.model_dump(exclude_none=True) if req.overrides else {}
     if req.start_paused:
         overrides["start_paused"] = True
+    metadata: dict[str, Any] = {"demo_task": req.demo_task} if req.demo_task else {}
+    model = req.model
+    if req.continue_from:
+        earlier = orch.followed(req.continue_from)
+        if not earlier:
+            raise HTTPException(404, f"unknown session {req.continue_from}")
+        last = earlier[-1]
+        if not last.status.terminal:
+            raise HTTPException(409, "that task is still running: send it an instruction instead")
+        backend = backend or last.backend
+        if not model and last.model.split(":")[0] not in ("scripted", "replay", "external"):  # nothing to continue with
+            model = last.model
+        guardrails = {**(last.metadata.get("guardrails") or {}), **guardrails}  # a follow-up is not a way around them
+        overrides["system_prompt_extra"] = "\n\n".join(
+            p for p in (follow_up_context(earlier), overrides.get("system_prompt_extra")) if p)
+        metadata["continues"] = last.id
     try:
         rec = await orch.create_session(
-            task=task, backend=backend or "browser", model=req.model or orch.settings.model, overrides=overrides,
+            task=task, backend=backend or "browser", model=model or orch.settings.model, overrides=overrides,
             script=script, tags=tags, backend_options=backend_options, checker=checker,
-            metadata={"demo_task": req.demo_task} if req.demo_task else {}, guardrails=guardrails or None,
+            metadata=metadata, guardrails=guardrails or None,
         )
     except KeyError as e:
         raise HTTPException(400, str(e.args[0]) if e.args else "unknown backend") from e

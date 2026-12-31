@@ -403,3 +403,27 @@ def test_take_control_while_running_waits_for_the_next_checkpoint(client):
     assert client.post(f"/api/sessions/{sid}/control", json={"command": "cancel"}).status_code == 200
     s = wait_terminal(client, sid)
     assert s["status"] == "cancelled" and s["metadata"].get("operator_control") is None
+
+
+def test_follow_up_carries_over_the_earlier_tasks_and_their_guardrails(client):
+    def run(task, **body):
+        r = client.post("/api/sessions", json={"task": task, "model": "scripted", "script": NOTES_SCRIPT, **body})
+        assert r.status_code == 201, r.text
+        return wait_terminal(client, r.json()["id"])
+
+    first = run("Write hi", backend="simulated", guardrails={"allowed_domains": ["example.com"]})
+    orch, seen = client.app.state.orch, []
+    make = orch.make_config
+    orch.make_config = lambda task, overrides=None, backend="": seen.append(overrides) or make(task, overrides, backend)
+    second = run("Now save it", continue_from=first["id"])
+    third = run("And again", continue_from=second["id"], overrides={"system_prompt_extra": "Be brief."})
+    assert second["backend"] == "simulated" and third["metadata"]["continues"] == second["id"]
+    assert third["metadata"]["guardrails"] == {"allowed_domains": ["example.com"]}
+    extra = seen[-1]["system_prompt_extra"]
+    assert extra.index("User: Write hi\nYou: Done.") < extra.index("User: Now save it") < extra.index("Be brief.")
+    assert client.post("/api/sessions", json={"task": "x", "continue_from": "nope"}).status_code == 404
+    r = client.post("/api/sessions", json={"task": "x", "backend": "simulated", "model": "scripted", "script": NOTES_SCRIPT,
+                                           "start_paused": True})
+    sid = r.json()["id"]
+    assert client.post("/api/sessions", json={"task": "y", "continue_from": sid}).status_code == 409
+    client.post(f"/api/sessions/{sid}/control", json={"command": "cancel"})

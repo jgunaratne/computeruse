@@ -74,6 +74,15 @@ async def test_max_duration_budget():
     assert 1 <= res.steps < len(MOVES)
 
 
+async def test_time_spent_paused_is_not_part_of_the_time_limit():
+    ctl = SessionController(start_paused=True)
+    _, _, loop = make_loop(MOVES, controller=ctl, max_duration_s=2, max_steps=2)
+    task = asyncio.create_task(loop.run())
+    await asyncio.sleep(2.2)  # someone signs in
+    ctl.resume()
+    assert (await task).outcome.value == "max_steps"
+
+
 async def test_repeated_waits_on_unchanged_screen_count_as_stuck():
     # "Wait forever" is a classic failure mode: it must be nudged and then stopped.
     _, rec, loop = make_loop([{"actions": [{"action": "wait", "duration": 0.01}]} for _ in range(20)],

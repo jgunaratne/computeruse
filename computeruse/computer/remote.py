@@ -242,7 +242,7 @@ class DaemonComputer(RemoteComputer):
         self._proc = await asyncio.create_subprocess_exec(
             *cmd, env=env, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
         )
-        asyncio.create_task(self._drain_stderr())
+        asyncio.create_task(self._drain_stderr(self._proc))
         try:
             port = await asyncio.wait_for(self._await_listening(), timeout=self.startup_timeout)
         except TimeoutError:
@@ -268,10 +268,10 @@ class DaemonComputer(RemoteComputer):
             if text.startswith("LISTENING"):
                 return int(text.split()[2])
 
-    async def _drain_stderr(self) -> None:
-        assert self._proc and self._proc.stderr
-        while True:
-            line = await self._proc.stderr.readline()
+    async def _drain_stderr(self, proc: asyncio.subprocess.Process) -> None:
+        assert proc.stderr
+        while True:  # until the process ends, which can be after `stop` has let go of it
+            line = await proc.stderr.readline()
             if not line:
                 return
             self._stderr_tail.append(line.decode(errors="replace").rstrip())

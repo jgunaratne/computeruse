@@ -834,7 +834,8 @@ speaks a different action vocabulary and is not wired up.
 know, so text-only models are shown as unavailable. Other servers only list names (`/v1/models`). The list is read at startup
 and again on every discovery run, never probed: a request would load many gigabytes. What differs from the hosted models:
 
-* **Positions.** The transcript holds pixels. Qwen 3 and later answer on a 0-1000 scale, so for those the prompt, the tool
+* **Positions.** The transcript holds pixels. Qwen 3 and later, like Gemini (`agent/gemini.py`), answer on a 0-1000 scale
+  (`agent/coordinates.py`), so for those the prompt, the tool
   schema, earlier actions and the mapping note of a zoom are all rewritten to that scale on the way out, and actions are
   converted back on the way in. For a family it does not know, the client first asks the model to click a button in a test
   picture (`aim.py`), placed where the two readings are far apart, and remembers the answer while the server runs.
@@ -1257,7 +1258,7 @@ the chat's `Activity`) is memoised and is not drawn again for it.
   status, budgets, allowed domains, start paused, auto-approve), a
   **Open a browser to sign in** action (paused browser session on the
   persistent profile, opened with `?control=1` so the operator lands directly
-  in control) and a live list driven by the global WebSocket, which stays beside the open session.
+  in control), **Control the desktop** (the same on this host's live desktop) and a live list driven by the global WebSocket, which stays beside the open session.
 * **Session page** — the core surface:
   * `useSessionStream` opens the session socket, merges history + live events,
     keeps the latest preview JPEG, reconnects with backoff and falls back to

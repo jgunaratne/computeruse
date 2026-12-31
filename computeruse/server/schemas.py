@@ -39,6 +39,9 @@ class CreateSessionRequest(BaseModel):
     backend_options: dict[str, Any] = Field(default_factory=dict)
     guardrails: dict[str, Any] | None = None  # allowed_domains / blocked_domains / blocked_keys / max_type_length
     start_paused: bool = False
+    # A finished session this task follows: the model is told what was asked and answered there and before it, and the
+    # computer, model and guardrails carry over unless given here.
+    continue_from: str | None = None
 
 
 class ControlRequest(BaseModel):

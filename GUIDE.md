@@ -330,6 +330,11 @@ surface: your mouse moves, clicks, drags and wheel, and your keyboard, are
 forwarded over the session websocket as ordinary computer actions, with the
 preview stream raised to `COMPUTERUSE_CONTROL_PREVIEW_FPS` (30) while you drive.
 
+* The time limit stops while the agent is paused, in your hands or waiting for an approval.
+* A finished task shows its last picture. **Take control** there (or a click on the picture) starts the task again on the
+  same computer, paused and in your hands: sign in, for example, then hand back and the agent carries on.
+* Under **Activity**, a finished task has a box for the next one. It runs on the same computer with the same model and
+  guardrails, and the agent is told what was asked and answered before (API: `continue_from`).
 * `ctrl`/`⌘`+`v` pastes **your** clipboard into the computer (typed as text);
   `ctrl`+`shift`+`v` pastes the *computer's* clipboard. `⌘` is sent as `ctrl`.
 * Hold **Esc** for a second to hand back to the agent (a tap sends `Escape`).

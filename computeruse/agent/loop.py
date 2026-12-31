@@ -330,6 +330,7 @@ class AgentLoop:
         self._stuck_nudged = False
         self._consecutive_blocks = 0
         self._truncated = 0
+        self._waited_s = 0.0  # for a person: paused, in their hands, or an approval. Not part of the time limit
         self._recent: list[str] = []
         w, h = computer.display.size
         self.scaler = CoordinateScaler.for_display(w, h)
@@ -417,7 +418,7 @@ class AgentLoop:
                 self._end(Outcome.COMPLETED, "model ended its turn")
 
     def _budget_exceeded(self, started: float) -> tuple[Outcome, str] | None:
-        cfg, elapsed = self.config, time.monotonic() - started
+        cfg, elapsed = self.config, time.monotonic() - started - self._waited_s
         if cfg.max_turns is not None and self.turns >= cfg.max_turns:
             return Outcome.MAX_STEPS, f"reached max_turns={cfg.max_turns}"
         if self.steps >= cfg.max_steps:
@@ -513,7 +514,9 @@ class AgentLoop:
         await self.rec.emit(EventType.APPROVAL_REQUESTED, {
             "step": step.index, "approval_id": approval_id, "kind": step.action.action, "description": step.description,
             "action": step.action_json, "rule": verdict.rule, "reason": verdict.reason})
+        asked = time.monotonic()
         approved = await self.controller.await_approval(approval_id, self.config.approval_timeout_s)
+        self._waited_s += time.monotonic() - asked
         await self.rec.emit(EventType.APPROVAL_RESOLVED, {
             "step": step.index, "approval_id": approval_id, "approved": approved})
         if self.controller.cancelled:
@@ -613,7 +616,9 @@ class AgentLoop:
         async def on_resume():
             await self.rec.emit(EventType.SESSION_RESUMED, {"step": self.steps, "turn": self.turns})
 
+        asked = time.monotonic()
         await self.controller.checkpoint(on_pause, on_resume, consume=consume)
+        self._waited_s += time.monotonic() - asked
 
     async def _execute_with_retry(self, action: Action) -> ActionResult:
         if isinstance(action, KeyPress) and action.repeat > 1:

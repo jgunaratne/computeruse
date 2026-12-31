@@ -14,6 +14,13 @@ export const MANUAL_TASK =
   "Manual browsing session: the operator is signing in to internal systems and may hand control back with further instructions. " +
   "When resumed, take a screenshot and wait for guidance; do not navigate away or close tabs on your own.";
 
+/** The same on the live desktop, where windows may already be open. */
+export const MANUAL_DESKTOP_TASK =
+  "Manual desktop session: the operator is using this desktop and may hand control back with further instructions. " +
+  "When resumed, take a screenshot and wait for guidance; do not open, close or change anything on your own.";
+
+type ManualComputer = "browser" | "desktop";
+
 /** Every task the agent ran: the list, and either the open one or the form for a new one. */
 export function SessionsPage({ id }: { id?: string }) {
   const toast = useToast();
@@ -23,7 +30,7 @@ export function SessionsPage({ id }: { id?: string }) {
   }, []);
   const [backend, setBackend] = useState<string>("");
   const [hideEvals, setHideEvals] = useState(false);
-  const [manualBusy, setManualBusy] = useState(false);
+  const [manualBusy, setManualBusy] = useState<ManualComputer | null>(null);
   const list = useAsync(() => api.sessions({ limit: 200, backend: backend || undefined }), [backend], { pollMs: 30000 });
 
   // Live updates: the global feed pushes a fresh session snapshot with every event.
@@ -61,30 +68,44 @@ export function SessionsPage({ id }: { id?: string }) {
 
   const sessions = (list.data ?? []).filter((s) => !hideEvals || !s.eval_run_id);
 
-  const browser = meta.data?.backends.find((b) => b.id === "browser");
-  const canManual = !!browser?.available && !!meta.data?.config.models_available;
-  const manualTitle = !browser?.available
-    ? `Browser computer unavailable${browser?.reason ? `: ${browser.reason}` : ""}`
-    : !meta.data?.config.models_available
-      ? "Needs a model provider (the session resumes with the agent once you hand control back)"
-      : "Open Chrome on the persistent profile and take control right away — sign in to internal systems once, then every later session is already logged in";
-  const startManual = async () => {
+  const manualButton = (computer: ManualComputer, name: string, label: string, hint: string) => {
+    const info = meta.data?.backends.find((b) => b.id === computer);
+    const ready = !!info?.available && !!meta.data?.config.models_available;
+    const title = !info?.available
+      ? `${name} unavailable${info?.reason ? `: ${info.reason}` : ""}`
+      : !meta.data?.config.models_available
+        ? "Needs a model provider (the session resumes with the agent once you hand control back)"
+        : hint;
+    return (
+      <button
+        type="button"
+        className="craft-btn-compact btn sm"
+        id={computer === "browser" ? "btn-manual-session" : "btn-manual-desktop"}
+        onClick={() => void startManual(computer)}
+        disabled={!ready || !!manualBusy}
+        title={title}
+      >
+        {manualBusy === computer ? "Starting…" : label}
+      </button>
+    );
+  };
+  const startManual = async (computer: ManualComputer) => {
     if (!meta.data || manualBusy) return;
-    setManualBusy(true);
+    setManualBusy(computer);
     try {
       const s = await api.createSession({
-        task: MANUAL_TASK,
-        backend: "browser",
+        task: computer === "browser" ? MANUAL_TASK : MANUAL_DESKTOP_TASK,
+        backend: computer,
         model: meta.data.config.model,
         start_paused: true,
         tags: ["manual"],
-        backend_options: { profile: "persistent" },
+        ...(computer === "browser" ? { backend_options: { profile: "persistent" } } : {}),
       });
       navigate(`/sessions/${s.id}?control=1`);
     } catch (err) {
       toast(errorText(err), "bad");
     } finally {
-      setManualBusy(false);
+      setManualBusy(null);
     }
   };
 
@@ -133,9 +154,20 @@ export function SessionsPage({ id }: { id?: string }) {
                 config={meta.data.config}
                 demos={meta.data.demos}
                 aside={
-                  <button type="button" className="craft-btn-compact btn sm" id="btn-manual-session" onClick={() => void startManual()} disabled={!canManual || manualBusy} title={manualTitle}>
-                    {manualBusy ? "Starting…" : "Open a browser to sign in"}
-                  </button>
+                  <>
+                    {manualButton(
+                      "desktop",
+                      "This host's desktop",
+                      "Control the desktop",
+                      "Open this host's live desktop and take control right away. The agent stays paused until you hand it back",
+                    )}
+                    {manualButton(
+                      "browser",
+                      "Browser computer",
+                      "Open a browser to sign in",
+                      "Open Chrome on the persistent profile and take control right away — sign in to internal systems once, then every later session is already logged in",
+                    )}
+                  </>
                 }
               />
             ) : meta.error ? (

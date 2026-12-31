@@ -18,6 +18,8 @@ export interface ScreenViewProps {
   controlPending?: boolean;
   onInput?: (action: InputAction, id?: number) => void;
   onReleaseControl?: () => void;
+  /** The task is over and this is its last picture: a click asks for the real screen. */
+  onTakeOver?: () => void;
   caption?: { label: string; text: string } | null;
   placeholder?: string;
 }
@@ -105,6 +107,10 @@ export function ScreenView(p: ScreenViewProps) {
   }, [coord, send]);
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
+    if (p.onTakeOver && e.button === 0) {
+      p.onTakeOver();
+      return;
+    }
     if (!p.control || e.pointerType === "touch") return;
     e.preventDefault();
     innerRef.current?.focus({ preventScroll: true });
@@ -251,11 +257,15 @@ export function ScreenView(p: ScreenViewProps) {
     <div className="control-banner" role="status">
       <span className="spinner" /> Waiting for the agent to finish its current step…
     </div>
+  ) : p.onTakeOver ? (
+    <div className="control-banner" role="status">
+      This task has ended. Click the picture to take control
+    </div>
   ) : null;
 
   return (
     <div
-      className={classNames("screen", h > w && "portrait", p.control && "control", p.controlPending && "control-pending")}
+      className={classNames("screen", h > w && "portrait", p.control && "control", p.controlPending && "control-pending", p.onTakeOver && "take-over")}
       style={{ "--screen-ratio": w / h } as CSSProperties}
     >
       <div

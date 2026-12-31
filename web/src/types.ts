@@ -409,6 +409,8 @@ export interface CreateSessionBody {
   backend_options?: { profile?: "persistent" | "ephemeral"; start_url?: string; [key: string]: unknown };
   tags?: string[];
   start_paused?: boolean;
+  /** The finished session this task follows. Its computer, model and guardrails carry over. */
+  continue_from?: string;
 }
 
 /** One raw operator input, in the computer's action vocabulary (see computeruse/computer/actions.py). */

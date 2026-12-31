@@ -29,7 +29,7 @@ from computeruse.schedules.engine import ScheduleService
 from computeruse.server.chat import ChatService
 from computeruse.server.external import ExternalAgents
 from computeruse.server.runner import Checker, SessionRunner
-from computeruse.server.threads import ThreadService
+from computeruse.server.threads import CONTEXT_TURNS, ThreadService
 from computeruse.telemetry.bus import EventBus
 from computeruse.telemetry.events import (
     Event,
@@ -163,6 +163,15 @@ class Orchestrator:
     def get_session(self, session_id: str) -> SessionRecord | None:
         runner = self.runners.get(session_id)
         return runner.record if runner else self.store.get_session(session_id)
+
+    def followed(self, session_id: str) -> list[SessionRecord]:
+        """A finished session and the ones it followed (`continues` in the metadata), oldest first."""
+        out: list[SessionRecord] = []
+        next_id: str | None = session_id
+        while next_id and len(out) < CONTEXT_TURNS and (rec := self.get_session(next_id)):
+            out.insert(0, rec)
+            next_id = rec.metadata.get("continues")
+        return out
 
     def list_sessions(self, **filters: Any) -> list[SessionRecord]:
         return self.store.list_sessions(**filters)

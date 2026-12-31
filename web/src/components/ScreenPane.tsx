@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "../api";
+import { navigate } from "../hooks/useRoute";
 import type { SessionStream } from "../hooks/useSessionStream";
 import { classNames, errorText, fmtCost, plural } from "../lib/format";
 import type { Step, Timeline } from "../lib/timeline";
@@ -29,6 +30,10 @@ export interface ScreenPaneProps {
   children?: ReactNode;
 }
 
+/** What the agent is told about a session that was taken over after it had ended. */
+const AFTER_TAKE_OVER =
+  "The operator uses the computer first, for example to sign in. Once control is handed back, take a screenshot and carry on with the task from there.";
+
 type Command = "pause" | "resume" | "step" | "cancel" | "take_control" | "release_control";
 
 /** The computer in the middle of a workspace: its tools above, its screen as the canvas, its facts below. */
@@ -53,6 +58,27 @@ export function ScreenPane({ session, stream, timeline, computer, model, moment,
     },
     [id, toast],
   );
+  // A finished task has let go of its computer. Taking over starts the task again, paused and in the operator's hands.
+  const canTakeOver = !!session?.terminal && !moment && session.backend !== "simulated" && !/^(scripted|external|replay:)/.test(session.model);
+  const takeOver = async () => {
+    if (!session || busy) return;
+    setBusy(true);
+    try {
+      const next = await api.createSession({
+        task: session.task,
+        continue_from: session.id,
+        overrides: { system_prompt_extra: AFTER_TAKE_OVER },
+        start_paused: true,
+        tags: session.tags.filter((t) => t === "manual"),
+        ...(session.backend === "browser" ? { backend_options: { profile: "persistent" } } : {}),
+      });
+      navigate(`/sessions/${next.id}?control=1`);
+    } catch (e) {
+      toast(errorText(e), "bad");
+    } finally {
+      setBusy(false);
+    }
+  };
   const { sendInput, inputError } = stream;
   const terminal = !!session?.backend.startsWith("terminal:");
   const onInput = useCallback(
@@ -113,6 +139,18 @@ export function ScreenPane({ session, stream, timeline, computer, model, moment,
             {status === "running" && button("Pause", "pause")}
           </>
         )}
+        {canTakeOver && (
+          <button
+            type="button"
+            className="craft-btn-compact btn sm"
+            id="btn-take-over"
+            onClick={() => void takeOver()}
+            disabled={busy}
+            title="Use this computer yourself. When you hand it back, the agent does this task again"
+          >
+            {busy ? "Starting…" : "Take control"}
+          </button>
+        )}
         {active && button("Stop", "cancel", { tone: "stop", title: "End this task. It can't be continued" })}
         <DockToggle dock="side" />
       </div>
@@ -135,6 +173,7 @@ export function ScreenPane({ session, stream, timeline, computer, model, moment,
           control={control}
           controlPending={held && !paused}
           onInput={onInput}
+          onTakeOver={canTakeOver ? () => void takeOver() : undefined}
           onReleaseControl={() => run("release_control", status === "paused")}
           placeholder={active ? "Connecting to the computer…" : session ? "This task ended before the screen appeared." : "The computer's screen appears here when the agent starts."}
         />

@@ -31,6 +31,7 @@ import httpx
 
 from computeruse.agent import aim
 from computeruse.agent.agent_platform import display_from_tools
+from computeruse.agent.coordinates import convert, relative_text
 from computeruse.agent.model import ModelError, ModelTurn
 from computeruse.agent.prompts import ACTION_NAMES, computer_tool_schema, coordinates_note
 from computeruse.telemetry.events import Usage
@@ -177,26 +178,6 @@ def _error(resp: httpx.Response) -> str:
 # -- coordinates -------------------------------------------------------------------
 
 
-def _convert(action: dict[str, Any], display: tuple[int, int], to_pixels: bool) -> dict[str, Any]:
-    out = dict(action)
-    for key, count in (("coordinate", 2), ("start_coordinate", 2), ("region", 4)):
-        values = out.get(key)
-        if not isinstance(values, (list, tuple)) or len(values) != count \
-                or not all(isinstance(v, (int, float)) for v in values):
-            continue
-        scaled = []
-        for i, v in enumerate(values):
-            size = display[i % 2]
-            if not to_pixels:
-                scaled.append(round(v * 1000 / size))
-            elif count == 2 and 0 <= v <= 1000:
-                scaled.append(min(size - 1, round(v * size / 1000)))  # 1000 is the edge, still on the screen
-            else:
-                scaled.append(round(v * size / 1000))
-        out[key] = scaled
-    return out
-
-
 def _tidy(action: dict[str, Any]) -> dict[str, Any]:
     """Small slips of small models: numbers in a string, {"x": 1, "y": 2}, a box instead of its centre."""
     out = dict(action)
@@ -245,7 +226,7 @@ def to_chat_messages(system: str, messages: list[dict[str, Any]], display: tuple
                 turn["tool_calls"] = []
                 for b in uses:
                     calls[b["id"]] = b.get("input") or {}
-                    args = _convert(calls[b["id"]], display, to_pixels=False) if relative else calls[b["id"]]
+                    args = convert(calls[b["id"]], display, to_pixels=False) if relative else calls[b["id"]]
                     turn["tool_calls"].append({"id": b["id"], "type": "function", "function": {
                         "name": b.get("name") or "computer", "arguments": json.dumps(args)}})
             out.append(turn)
@@ -263,7 +244,7 @@ def to_chat_messages(system: str, messages: list[dict[str, Any]], display: tuple
                 pictures = [_image(i) for i in inner if i.get("type") == "image"]
                 call = calls.get(b.get("tool_use_id", ""), {})
                 if relative:
-                    text = _relative_text(text, call, display, bool(b.get("is_error")))
+                    text = relative_text(text, call, display, bool(b.get("is_error")))
                 out.append({"role": "tool", "tool_call_id": b.get("tool_use_id", ""),
                             "content": text or ("Failed." if b.get("is_error") else "Done.")})
                 if pictures:
@@ -277,19 +258,6 @@ def _image(block: dict[str, Any]) -> dict[str, Any]:
     src = block.get("source") or {}
     return {"type": "image_url", "image_url": {
         "url": f"data:{src.get('media_type', 'image/png')};base64,{src.get('data', '')}"}}
-
-
-def _relative_text(text: str, call: dict[str, Any], display: tuple[int, int], is_error: bool) -> str:
-    """The loop explains itself in pixels. Say the same on the 0-1000 scale where it matters."""
-    if is_error:
-        return "That position is outside the screen. Both numbers go from 0 to 1000." if "is outside the" in text else text
-    region = _convert(call, display, to_pixels=False).get("region")
-    if call.get("action") != "zoom" or not isinstance(region, list):
-        return text
-    x0, y0, x1, y1 = region
-    rest = text.partition("\n")[2]  # a note from the loop may follow
-    return (f"Enlarged view of the region ({x0}, {y0})-({x1}, {y1}). To click something you see here at (x, y), use "
-            f"({x0} + x * {(x1 - x0) / 1000:g}, {y0} + y * {(y1 - y0) / 1000:g}).") + (f"\n{rest}" if rest else "")
 
 
 # -- reply → transcript ----------------------------------------------------------------
@@ -555,7 +523,7 @@ class LocalModelClient:
             return None  # taken as an answer, silence would end the task as if it were done
         if self.relative:
             for b in uses:
-                b["input"] = _convert(b["input"], display, to_pixels=True)
+                b["input"] = convert(b["input"], display, to_pixels=True)
         usage = data.get("usage") or {}
         cached = int((usage.get("prompt_tokens_details") or {}).get("cached_tokens") or 0)
         return ModelTurn(

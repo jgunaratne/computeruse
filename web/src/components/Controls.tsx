@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { api } from "../api";
+import { navigate } from "../hooks/useRoute";
 import { MAX_STEPS_CAP } from "../lib/limits";
 import type { Timeline } from "../lib/timeline";
 import type { InputAction, Session } from "../types";
@@ -49,7 +50,7 @@ export function Controls({ session, timeline, control, controlPending, sendInput
     await api.manual(session.id, action);
   };
 
-  if (!active) return null;
+  if (!active) return session.eval_run_id ? null : <FollowUp session={session} />;
   return (
     <div className="controls">
       {control && !controlPending && (
@@ -113,6 +114,65 @@ export function Controls({ session, timeline, control, controlPending, sendInput
         />
         <button className="craft-btn craft-btn-secondary btn" type="submit" disabled={!text.trim() || !!busy}>
           Send
+        </button>
+      </form>
+    </div>
+  );
+}
+
+/** The task is over: ask for the next thing on the same computer. The agent is told what was asked and answered before. */
+function FollowUp({ session }: { session: Session }) {
+  const toast = useToast();
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const thread = session.metadata.thread_id as string | undefined;
+  const profile = session.metadata.computer?.profile;
+  const send = async () => {
+    const task = text.trim();
+    if (!task || busy) return;
+    setBusy(true);
+    try {
+      const id = thread
+        ? (await api.sendToThread(thread, task)).session_id
+        : (
+            await api.createSession({
+              task,
+              continue_from: session.id,
+              ...(profile && !profile.persistent && !profile.source ? { backend_options: { profile: "ephemeral" } } : {}),
+            })
+          ).id;
+      navigate(`/sessions/${id}`);
+    } catch (e) {
+      toast(errorText(e), "bad");
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="controls">
+      <form
+        className="instruct"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void send();
+        }}
+      >
+        <textarea
+          className="textarea"
+          rows={2}
+          placeholder="Continue, or give it a new task…"
+          aria-label="Next task"
+          title="Enter sends. Shift+Enter starts a new line"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+            e.preventDefault();
+            void send();
+          }}
+          id="input-follow-up"
+        />
+        <button className="craft-btn craft-btn-primary btn primary" type="submit" disabled={!text.trim() || busy} id="btn-follow-up">
+          {busy ? "Starting…" : "Send"}
         </button>
       </form>
     </div>

@@ -8,7 +8,7 @@ from conftest import HttpRecorder, fake_token, no_backoff
 
 from computeruse.agent.gemini import GeminiModelClient, from_gemini_parts, to_gemini_contents
 from computeruse.agent.model import ModelError
-from computeruse.agent.prompts import computer_tool
+from computeruse.agent.prompts import computer_tool, system_prompt
 
 TOOLS = [computer_tool("computer_20250124", (1280, 800))]
 PNG = {"type": "base64", "media_type": "image/png", "data": "AAA="}
@@ -119,7 +119,8 @@ async def test_api_key_route_request_and_parse():
     body = rec.body()
     assert body["systemInstruction"] == {"parts": [{"text": "sys"}]}
     (decl,) = body["tools"][0]["functionDeclarations"]
-    assert decl["name"] == "computer" and "1280x800" in decl["description"]
+    assert decl["name"] == "computer" and "1280x800" not in decl["description"]
+    assert "0 to 1000" in decl["parameters"]["properties"]["coordinate"]["description"]
     assert "zoom" in decl["parameters"]["properties"]["action"]["enum"]
     assert body["toolConfig"] == {"functionCallingConfig": {"mode": "AUTO"}}
     assert body["generationConfig"]["maxOutputTokens"] == 64
@@ -182,3 +183,26 @@ async def test_retries_and_denials():
     _, client = make_client([err(404, "model not found")])
     with pytest.raises(ModelError, match="not found via api_key"):
         await call(client)
+
+
+async def test_positions_go_out_and_come_back_on_the_0_1000_scale():
+    rec, client = make_client([gemini([
+        {"functionCall": {"name": "computer", "args": {"action": "left_click", "coordinate": [785, 688]}}}])])
+    messages = [
+        {"role": "assistant", "content": [
+            {"type": "tool_use", "id": "a", "name": "computer", "input": {"action": "left_click", "coordinate": [640, 400]}},
+            {"type": "tool_use", "id": "b", "name": "computer", "input": {"action": "left_click", "coordinate": [9999, 5]}}]},
+        {"role": "user", "content": [
+            {"type": "tool_result", "tool_use_id": "a", "content": "clicked"},
+            {"type": "tool_result", "tool_use_id": "b", "is_error": True,
+             "content": [{"type": "text", "text": "coordinate (9999, 5) is outside the 1280x800 display"}]}]},
+    ]
+    turn = await client.create(system=system_prompt("desktop", (1280, 800)), messages=messages, tools=TOOLS, max_tokens=64)
+    body = rec.body()
+    said = body["systemInstruction"]["parts"][0]["text"]
+    assert "[1000, 1000]" in said and "1280x800" not in said
+    assert body["contents"][0]["parts"][0]["functionCall"]["args"]["coordinate"] == [500, 500]
+    assert "1280x800" not in str(body["contents"][1])
+    assert turn.tool_uses[0]["input"]["coordinate"] == [1005, 550]
+    assert messages[0]["content"][0]["input"]["coordinate"] == [640, 400]  # the transcript keeps pixels
+    await client.aclose()

@@ -14,6 +14,9 @@ Gemini 3 requires the `thoughtSignature` returned on a functionCall part to be
 echoed on the next request; it is kept on the canonical block as
 `thought_signature` (stripped by every Anthropic-shaped provider).
 
+Gemini gives positions on a 0-1000 scale, and asked for pixels it mixes the two. It
+is asked for 0-1000, and `coordinates.py` translates to and from pixels.
+
 Two routes share the client — the Gemini Developer API (`GEMINI_API_KEY`) and
 Agent Platform (`publishers/google/models/*` with ADC) — because the request and
 response bodies are identical.
@@ -38,8 +41,9 @@ from computeruse.agent.agent_platform import (
     display_from_tools,
     error_message,
 )
+from computeruse.agent.coordinates import convert, relative_messages
 from computeruse.agent.model import ModelError, ModelTurn
-from computeruse.agent.prompts import computer_tool_schema
+from computeruse.agent.prompts import computer_tool_schema, coordinates_note
 from computeruse.telemetry.events import Usage
 
 log = logging.getLogger("computeruse.gemini")
@@ -200,7 +204,9 @@ class GeminiModelClient:
 
     def _body(self, system: str, messages: list[dict[str, Any]], tools: list[dict[str, Any]],
               max_tokens: int) -> dict[str, Any]:
-        fn = computer_tool_schema(display_from_tools(tools))
+        display = display_from_tools(tools)
+        fn = computer_tool_schema(display, relative=True)
+        system = system.replace(coordinates_note(display), coordinates_note(display, relative=True))
         declaration = {"name": fn["name"], "description": fn["description"], "parameters": fn["input_schema"]}
         generation: dict[str, Any] = {"maxOutputTokens": max_tokens}
         if self.share_thoughts or self.thinking_level:
@@ -208,7 +214,7 @@ class GeminiModelClient:
                                             **({"thinkingLevel": self.thinking_level} if self.thinking_level else {})}
         return {
             "systemInstruction": {"parts": [{"text": system}]},
-            "contents": to_gemini_contents(messages),
+            "contents": to_gemini_contents(relative_messages(messages, display)),
             "tools": [{"functionDeclarations": [declaration]}],
             "toolConfig": {"functionCallingConfig": {"mode": "AUTO"}},
             "generationConfig": generation,
@@ -229,7 +235,10 @@ class GeminiModelClient:
                 await self._backoff(attempt)
                 continue
             if resp.status_code == 200:
-                return self._parse(resp.json(), t0, attempt)
+                turn = self._parse(resp.json(), t0, attempt)
+                for use in turn.tool_uses:
+                    use["input"] = convert(use["input"], display_from_tools(tools), to_pixels=True)
+                return turn
             message = error_message(resp)
             if resp.status_code == 400 and (self.thinking_level or self.share_thoughts) and _THINKING_ERROR.search(message):
                 log.warning("%s: thinking config rejected (%s); disabling", self.model, message[:120])
